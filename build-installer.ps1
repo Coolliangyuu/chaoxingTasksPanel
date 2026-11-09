@@ -55,7 +55,7 @@ foreach ($pair in @{
     ProductName='学习通作业看板'; ProductVersion=$version; ProductLanguage='2052'; Manufacturer='CoolLiangYu';
     INSTALLER_BUILD=$BuildRevision.ToString([Globalization.CultureInfo]::InvariantCulture);
     ALLUSERS='1'; INSTALLLEVEL='1'; ARPPRODUCTICON='AppIcon'; ARPNOMODIFY='1';
-    ARPURLINFOABOUT='https://github.com/Coolliangyuu/chaoxingTasksPanel'; SecureCustomProperties='OLDPRODUCTS;NEWERPRODUCTS;INSTALLDIR;MODERN_UI_CANCELED;DELETEUSERDATA;DATACHOICE_MADE';
+    ARPURLINFOABOUT='https://github.com/Coolliangyuu/chaoxingTasksPanel'; SecureCustomProperties='OLDPRODUCTS;NEWERPRODUCTS;INSTALLDIR;MODERN_UI_CANCELED;DELETEUSERDATA;DATACHOICE_MADE;CLIENT_CLEANUP';
     REINSTALLMODE='amus'; DefaultUIFont='NormalFont'
 }.GetEnumerator()) { Row Property @('Property','Value') @($pair.Key,$pair.Value) }
 Sql 'CREATE TABLE `TextStyle` (`TextStyle` CHAR(72) NOT NULL, `FaceName` CHAR(32) NOT NULL, `Size` SHORT NOT NULL, `Color` LONG, `StyleBits` SHORT PRIMARY KEY `TextStyle`)'
@@ -104,8 +104,9 @@ Row MsiShortcutProperty @('MsiShortcutProperty','Shortcut_','PropertyKey','PropV
 Sql 'CREATE TABLE `RemoveFile` (`FileKey` CHAR(72) NOT NULL, `Component_` CHAR(72) NOT NULL, `FileName` CHAR(255) LOCALIZABLE, `DirProperty` CHAR(72) NOT NULL, `InstallMode` SHORT NOT NULL PRIMARY KEY `FileKey`)'
 Row RemoveFile @('FileKey','Component_','DirProperty','InstallMode') @('RemoveMenuFolder','MainComponent','AppMenu',2)
 Sql 'CREATE TABLE `CustomAction` (`Action` CHAR(72) NOT NULL, `Type` SHORT NOT NULL, `Source` CHAR(72), `Target` CHAR(255) PRIMARY KEY `Action`)'
-Row CustomAction @('Action','Type','Source','Target') @('CleanupStartup',1537,'ModernUIActions','CommitUninstallCleanup')
-Row CustomAction @('Action','Type','Source','Target') @('PrepareUninstallCleanup',1,'ModernUIActions','PrepareUninstallCleanup')
+# 1537 (commit DLL) + 64 (ignore cleanup failures so the uninstall can finish).
+Row CustomAction @('Action','Type','Source','Target') @('CleanupStartup',1601,'ModernUIActions','CommitUninstallCleanup')
+Row CustomAction @('Action','Type','Source','Target') @('PrepareUninstallCleanup',51,'CleanupStartup','[DELETEUSERDATA]|[UserSID]')
 Row CustomAction @('Action','Type','Source','Target') @('PromptUninstallData',1,'ModernUIActions','PromptUninstallData')
 Row CustomAction @('Action','Type','Source','Target') @('SetInstallLocation',51,'ARPINSTALLLOCATION','[INSTALLDIR]')
 Sql 'CREATE TABLE `Binary` (`Name` CHAR(72) NOT NULL, `Data` OBJECT NOT NULL PRIMARY KEY `Name`)'
@@ -149,8 +150,8 @@ Sql 'CREATE TABLE `ControlEvent` (`Dialog_` CHAR(72) NOT NULL, `Control_` CHAR(5
 . (Join-Path $PSScriptRoot 'installer-ui.ps1')
 Row InstallUISequence @('Action','Condition','Sequence') @('PromptUninstallData','REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND NOT DATACHOICE_MADE',1260)
 Row InstallExecuteSequence @('Action','Condition','Sequence') @('PromptUninstallData','REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND NOT DATACHOICE_MADE',1380)
-Row InstallExecuteSequence @('Action','Condition','Sequence') @('PrepareUninstallCleanup','REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE',6520)
-Row InstallExecuteSequence @('Action','Condition','Sequence') @('CleanupStartup','REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE',6550)
+Row InstallExecuteSequence @('Action','Condition','Sequence') @('PrepareUninstallCleanup','REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND NOT CLIENT_CLEANUP',6520)
+Row InstallExecuteSequence @('Action','Condition','Sequence') @('CleanupStartup','REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND NOT CLIENT_CLEANUP',6550)
 Row InstallExecuteSequence @('Action','Sequence') @('SetInstallLocation',1050)
 Row InstallExecuteSequence @('Action','Condition','Sequence') @('CancelModernUI','MODERN_UI_CANCELED=1',1)
 Row InstallUISequence @('Action','Condition','Sequence') @('CancelModernUI','MODERN_UI_CANCELED=1',1)

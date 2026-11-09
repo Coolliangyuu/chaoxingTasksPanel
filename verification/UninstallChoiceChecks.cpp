@@ -10,9 +10,9 @@
 #include <string>
 #include <iostream>
 #include <stdexcept>
-int answer=IDNO,calls=0;
+int firstAnswer=IDNO,secondAnswer=IDYES,calls=0;
 int CALLBACK Message(void*,UINT type,MSIHANDLE) {
-    if((type&0xff000000)==INSTALLMESSAGE_USER){calls++;return answer;}
+    if((type&0xff000000)==INSTALLMESSAGE_USER)return calls++==0?firstAnswer:secondAnswer;
     return IDOK;
 }
 std::wstring Property(MSIHANDLE session,const wchar_t* name) {
@@ -31,24 +31,35 @@ int wmain(int argc,wchar_t** argv) {
             MsiSetInternalUI(level,nullptr);
             Check(MsiOpenPackageExW(argv[1],0,&session)==ERROR_SUCCESS,"Open test session without running INSTALL");
             MsiSetPropertyW(session,L"REMOVE",L"ALL");MsiSetPropertyW(session,L"UPGRADINGPRODUCTCODE",L"");
-            for(auto choice:{IDNO,IDYES,IDCANCEL}) {
-                answer=choice;calls=0;
-                MsiSetPropertyW(session,L"DELETEUSERDATA",L"0");MsiSetPropertyW(session,L"DATACHOICE_MADE",L"");
+            struct Scenario {int choice,confirmation,expectedCalls;bool cancel;};
+            const Scenario scenarios[]={
+                {IDNO,IDYES,2,false},{IDYES,IDYES,2,false},{IDCANCEL,0,1,true},
+                {IDYES,IDNO,2,true},{IDNO,IDNO,2,true}
+            };
+            for(auto scenario:scenarios) {
+                firstAnswer=scenario.choice;secondAnswer=scenario.confirmation;calls=0;
+                MsiSetPropertyW(session,L"DELETEUSERDATA",L"");MsiSetPropertyW(session,L"DATACHOICE_MADE",L"");
                 UINT result=MsiDoActionW(session,L"PromptUninstallData");
-                std::wcout<<L"Prompt: UI="<<Property(session,L"UILevel")<<L" result="<<result<<L" calls="<<calls<<L" delete="<<Property(session,L"DELETEUSERDATA")<<L" choice="<<Property(session,L"DATACHOICE_MADE")<<L"\n";
                 if(level==INSTALLUILEVEL_NONE) {
-                    Check(result==ERROR_SUCCESS&&calls==0&&Property(session,L"DELETEUSERDATA")==L"0","Silent removal preserves data and never prompts");continue;
+                    Check(result==ERROR_SUCCESS&&calls==0&&Property(session,L"DELETEUSERDATA").empty(),"Silent removal leaves the default keep choice");continue;
                 }
-                if(choice==IDCANCEL)Check(result==ERROR_INSTALL_USEREXIT&&calls==1,"Cancel data choice stops removal before transaction");
-                else {
-                    Check(result==ERROR_SUCCESS&&calls==1&&Property(session,L"DELETEUSERDATA")== (choice==IDYES?L"1":L"0"),"Full/basic removal records the explicit Yes/No answer");
-                    Check(MsiDoActionW(session,L"PromptUninstallData")==ERROR_SUCCESS&&calls==1,"Choice is not asked twice");
+                if(scenario.cancel) {
+                    Check(result==ERROR_INSTALL_USEREXIT&&calls==scenario.expectedCalls&&Property(session,L"DELETEUSERDATA").empty()
+                        &&Property(session,L"DATACHOICE_MADE").empty(),"Cancel at either step leaves the uninstall unconfirmed");
+                }else {
+                    Check(result==ERROR_SUCCESS&&calls==2&&Property(session,L"DELETEUSERDATA")== (scenario.choice==IDYES?L"1":L"0"),"Full/basic removal stores the choice only after two answers");
+                    Check(MsiDoActionW(session,L"PromptUninstallData")==ERROR_SUCCESS&&calls==2,"Confirmed choice is not prompted again");
                 }
             }
             MsiSetPropertyW(session,L"DATACHOICE_MADE",L"");MsiSetPropertyW(session,L"UPGRADINGPRODUCTCODE",L"{TEST-UPGRADE}");calls=0;
             Check(MsiDoActionW(session,L"PromptUninstallData")==ERROR_SUCCESS&&calls==0,"Upgrade removal skips the data question");
             MsiSetPropertyW(session,L"UPGRADINGPRODUCTCODE",L"");MsiSetPropertyW(session,L"DELETEUSERDATA",L"1");
-            Check(MsiDoActionW(session,L"PrepareUninstallCleanup")==ERROR_SUCCESS&&Property(session,L"CleanupStartup").rfind(L"1|S-1-",0)==0,"Prepare passes a user-bound deletion flag to commit without deleting anything");
+            auto sid=Property(session,L"UserSID");
+            Check(sid.rfind(L"S-1-",0)==0&&MsiDoActionW(session,L"PrepareUninstallCleanup")==ERROR_SUCCESS
+                &&Property(session,L"CleanupStartup")==L"1|"+sid,"MSI formats the cleanup choice and user SID without reading a profile");
+            MsiSetPropertyW(session,L"DELETEUSERDATA",L"");
+            Check(MsiDoActionW(session,L"PrepareUninstallCleanup")==ERROR_SUCCESS
+                &&Property(session,L"CleanupStartup")==L"|"+sid,"Missing deletion choice is passed through as the default keep mode");
             MsiCloseHandle(session);session=0;
         }
         // Never call CleanupStartup / CommitUninstallCleanup: real user data

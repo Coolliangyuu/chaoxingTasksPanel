@@ -29,6 +29,11 @@ function Assert([bool]$ok,[string]$message){if(-not $ok){throw $message};Write-O
 function Sql($db,[string]$query){$view=$db.OpenView($query);try{[void]$view.Execute()}catch{throw "Fixture SQL failed: $query :: $($_.Exception.Message)"}finally{[void]$view.Close();[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view)}}
 function Literal([string]$value){return "'"+$value.Replace("'","''")+"'"}
 function Value($db,[string]$query){$view=$db.OpenView($query);try{[void]$view.Execute();$record=$view.Fetch();if($record){return $record.StringData(1)};return ''}finally{[void]$view.Close();[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view)}}
+$releaseDb=$engine.OpenDatabase($template,0)
+try {$release=[version](Value $releaseDb 'SELECT Value FROM Property WHERE Property=''ProductVersion''')}
+finally {[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($releaseDb)}
+$releaseVersion=$release.ToString(3)
+$futureVersion='{0}.{1}.0' -f $release.Major,($release.Minor+1)
 function SetProperty($db,[string]$name,[string]$value){
  Sql $db ('DELETE FROM `Property` WHERE `Property`='+ (Literal $name))
  Sql $db ('INSERT INTO `Property` (`Property`,`Value`) VALUES ('+(Literal $name)+','+(Literal $value)+')')
@@ -65,7 +70,7 @@ if($LASTEXITCODE){throw 'Fixture resource compilation failed'}
 & g++.exe '-Os' '-static' '-s' '-mwindows' $source (Join-Path $root 'fixture.o') '-o' (Join-Path $root 'fixture-base.exe')
 if($LASTEXITCODE){throw 'Fixture executable compilation failed'}
 
-function New-Fixture([string]$name,[long]$build,[string]$version='1.5.0',[bool]$legacy=$false,[bool]$fail=$false) {
+function New-Fixture([string]$name,[long]$build,[string]$version=$releaseVersion,[bool]$legacy=$false,[bool]$fail=$false) {
  $directory=Join-Path $root $name
  New-Item -ItemType Directory -Path $directory -Force | Out-Null
  $payload=Join-Path $directory 'AppExe'
@@ -142,8 +147,8 @@ try {
  $old=New-Fixture 'legacy' 0 '1.5.0' $true
  $new=New-Fixture 'new-revision' 200
  $older=New-Fixture 'older-revision' 100
- $failure=New-Fixture 'failed-upgrade' 300 '1.5.0' $false $true
- $future=New-Fixture 'future-version' 400 '1.6.0'
+ $failure=New-Fixture 'failed-upgrade' 300 $releaseVersion $false $true
+ $future=New-Fixture 'future-version' 400 $futureVersion
  $location=Join-Path $root '自定义 安装位置'
  $data=Join-Path $root 'user-data.txt'
  [IO.File]::WriteAllText($data,'preserve personal settings and reminders')
@@ -158,9 +163,9 @@ try {
  [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($db)
  $collisionStatus=[UpgradeMsi]::MsiInstallProductW($collision,'')
  Assert ($collisionStatus -eq 1638) ('Legacy repeated ProductCode reproduces error 1638 (actual '+$collisionStatus+')')
- Assert ((Install-Fixture $new) -eq 0) 'New MSI directly upgrades legacy same-version installation'
+ Assert ((Install-Fixture $new) -eq 0) ("New MSI directly upgrades a 1.5.0 installation to $releaseVersion")
  Assert (-not (Installed $old) -and (Installed $new)) 'Old product removed and exactly new product installed'
- Assert ((PayloadHash $location) -eq $new.Hash) 'Same-version executable replaced in original Chinese path'
+ Assert ((PayloadHash $location) -eq $new.Hash) 'Payload with the same file version replaced in the original Chinese path'
  $saved=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($registry)
  Assert ($saved.GetValue('InstallDir').TrimEnd('\') -eq $location.TrimEnd('\')) 'Original installation directory remains recorded'
  $saved.Dispose()

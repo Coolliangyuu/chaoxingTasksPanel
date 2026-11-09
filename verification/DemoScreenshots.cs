@@ -68,7 +68,7 @@ internal static class DemoScreenshots
         Render(board, Path.Combine(directory, "demo-dashboard.png"));
         Render(accounts, Path.Combine(directory, "demo-accounts.png"));
         Render(settings, Path.Combine(directory, "demo-settings.png"));
-        Console.WriteLine("Rendered three v1.5.0 documentation screenshots with fictional data.");
+        Console.WriteLine($"Rendered three v{UpdateService.CurrentVersion.ToString(3)} documentation screenshots with fictional data.");
     }
 
     private static FieldInfo Field(string name) => typeof(Form1).GetField(name, Private)!;

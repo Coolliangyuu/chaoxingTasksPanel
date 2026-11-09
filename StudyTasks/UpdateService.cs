@@ -17,7 +17,7 @@ internal static class UpdateService
     private static readonly HttpClient Client = new()
     {
         Timeout = TimeSpan.FromSeconds(8),
-        DefaultRequestHeaders = { { "User-Agent", "chaoxingTaskPanel/1.5.0" } }
+        DefaultRequestHeaders = { { "User-Agent", $"chaoxingTaskPanel/{CurrentVersion.ToString(3)}" } }
     };
 
     internal static string ReleaseUrl(int source) => source == 1

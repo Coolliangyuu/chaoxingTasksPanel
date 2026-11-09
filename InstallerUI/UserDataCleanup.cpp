@@ -16,15 +16,12 @@
 #include <roapi.h>
 #include <winstring.h>
 #include <inspectable.h>
+#include <tlhelp32.h>
 #include <algorithm>
 
 namespace UserDataCleanup {
-namespace {
-const wchar_t* AppId=L"CoolLiangYu.chaoxingTaskPanel";
-const wchar_t* CredentialPrefix=L"ChaoxingStudyTasks/AutoLogin/";
-// The two stable WinRT ABI interfaces needed for per-app history removal.
-// Keeping these declarations local avoids unrelated MinGW generated generic
-// IReference<boolean>/IReference<BYTE> collisions in windows.foundation.h.
+// WinRT supplies the implementations in another DLL. These ABI declarations
+// need external linkage so GCC does not optimize away their virtual calls.
 struct ToastHistory : IInspectable {
     virtual HRESULT STDMETHODCALLTYPE RemoveGroup(HSTRING)=0;
     virtual HRESULT STDMETHODCALLTYPE RemoveGroupWithId(HSTRING,HSTRING)=0;
@@ -37,6 +34,10 @@ struct ToastHistory : IInspectable {
 struct ToastManager2 : IInspectable {
     virtual HRESULT STDMETHODCALLTYPE get_History(ToastHistory**)=0;
 };
+
+namespace {
+const wchar_t* AppId=L"CoolLiangYu.chaoxingTaskPanel";
+const wchar_t* CredentialPrefix=L"ChaoxingStudyTasks/AutoLogin/";
 const IID ToastManager2Id={0x7ab93c52,0x0e48,0x4750,{0xba,0x9d,0x1a,0x41,0x13,0x98,0x18,0x47}};
 std::wstring Full(const std::wstring& path) {
     if(path.empty())return L"";
@@ -55,15 +56,30 @@ std::wstring Native(const std::wstring& path) {
 }
 std::wstring Folder(REFKNOWNFOLDERID id,HANDLE token) {
     PWSTR text=nullptr;std::wstring result;
-    if(SUCCEEDED(SHGetKnownFolderPath(id,0,token,&text)))result=text;
+    if(SUCCEEDED(SHGetKnownFolderPath(id,KF_FLAG_DONT_VERIFY,token,&text)))result=text;
     CoTaskMemFree(text);return Full(result);
 }
-HANDLE UserToken() {
+HANDLE UserToken(bool* impersonating=nullptr) {
     HANDLE token=nullptr;
-    if(!OpenThreadToken(GetCurrentThread(),TOKEN_QUERY|TOKEN_IMPERSONATE|TOKEN_DUPLICATE,TRUE,&token)) {
-        if(GetLastError()!=ERROR_NO_TOKEN)return nullptr;
-        if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY|TOKEN_DUPLICATE,&token))return nullptr;
-    }return token;
+    if(OpenThreadToken(GetCurrentThread(),TOKEN_QUERY|TOKEN_IMPERSONATE|TOKEN_DUPLICATE,TRUE,&token)) {
+        if(impersonating)*impersonating=true;
+        return token;
+    }
+    if(GetLastError()!=ERROR_NO_TOKEN)return nullptr;
+    if(impersonating)*impersonating=false;
+    if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY|TOKEN_DUPLICATE,&token))return nullptr;
+    return token;
+}
+bool IsUserSid(const std::wstring& sid) {
+    return !sid.empty()&&sid!=L"S-1-5-18"&&sid!=L"S-1-5-19"&&sid!=L"S-1-5-20";
+}
+int WindowQuestion(void* window,const wchar_t* text,const wchar_t* title,UINT flags) {
+    return MessageBoxW(static_cast<HWND>(window),text,title,flags|MB_SETFOREGROUND);
+}
+bool IsInstalledProcess(HANDLE process,const std::wstring& executable) {
+    wchar_t image[32768];
+    DWORD length=ARRAYSIZE(image);
+    return QueryFullProcessImageNameW(process,0,image,&length)&&Same(Full(image),executable);
 }
 bool RemoveNode(const std::wstring& path,std::vector<std::wstring>& errors) {
     const auto native=Native(path);DWORD attributes=GetFileAttributesW(native.c_str());
@@ -132,7 +148,15 @@ void RemoveNotificationSettings(std::vector<std::wstring>& errors) {
     RegCloseKey(user);
 }
 void ClearNotificationHistory(std::vector<std::wstring>& errors) {
-    HRESULT initialized=RoInitialize(RO_INIT_MULTITHREADED);
+    APTTYPE apartment;
+    APTTYPEQUALIFIER qualifier;
+    const bool sta=SUCCEEDED(CoGetApartmentType(&apartment,&qualifier))&&
+        (apartment==APTTYPE_STA||apartment==APTTYPE_MAINSTA);
+    HRESULT initialized=RoInitialize(sta?RO_INIT_SINGLETHREADED:RO_INIT_MULTITHREADED);
+    if(FAILED(initialized)){
+        errors.push_back(L"Windows 通知中心中的本应用通知");
+        return;
+    }
     HSTRING name=nullptr,app=nullptr;
     ToastManager2* factory=nullptr;
     ToastHistory* history=nullptr;
@@ -143,7 +167,7 @@ void ClearNotificationHistory(std::vector<std::wstring>& errors) {
     if(SUCCEEDED(result))result=WindowsCreateString(AppId,static_cast<UINT32>(wcslen(AppId)),&app);
     if(SUCCEEDED(result))result=history->ClearWithId(app);
     if(history)history->Release();if(factory)factory->Release();WindowsDeleteString(app);WindowsDeleteString(name);
-    if(SUCCEEDED(initialized))RoUninitialize();
+    RoUninitialize();
     if(FAILED(result)&&result!=HRESULT_FROM_WIN32(ERROR_NOT_FOUND))errors.push_back(L"Windows 通知中心中的本应用通知");
 }
 bool OwnShortcut(const std::wstring& path) {
@@ -177,23 +201,23 @@ void RemoveLegacyShortcuts(std::vector<std::wstring>& errors) {
 
 bool CurrentContext(Context& context) {
     context={};
-    HANDLE token=UserToken();if(!token)return false;
+    bool impersonating=false;
+    HANDLE token=UserToken(&impersonating);if(!token)return false;
     DWORD bytes=0;GetTokenInformation(token,TokenUser,nullptr,0,&bytes);std::vector<BYTE> buffer(bytes);
     bool ok=bytes&&GetTokenInformation(token,TokenUser,buffer.data(),bytes,&bytes);LPWSTR sid=nullptr;
     if(ok&&ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(buffer.data())->User.Sid,&sid))context.sid=sid;
-    LocalFree(sid);context.local=Folder(FOLDERID_LocalAppData,token);CloseHandle(token);
+    LocalFree(sid);context.local=Folder(FOLDERID_LocalAppData,impersonating?token:nullptr);CloseHandle(token);
     context.temp=context.local+L"\\Temp";
-    return !context.sid.empty()&&context.local.size()>3;
-}
-std::wstring Encode(const Context& context,bool purge) {
-    return (purge?L"1|":L"0|")+context.sid+L"|"+context.local;
+    return IsUserSid(context.sid)&&context.local.size()>3;
 }
 bool DecodeForUser(const std::wstring& data,const Context& current,bool& purge) {
-    if(current.sid.empty()||Full(current.local).size()<=3)return false;
-    if(data.size()<4||data[1]!=L'|'||(data[0]!=L'0'&&data[0]!=L'1'))return false;
-    auto split=data.find(L'|',2);if(split==std::wstring::npos||data.find(L'|',split+1)!=std::wstring::npos)return false;
-    if(data.substr(2,split-2)!=current.sid||!Same(Full(data.substr(split+1)),Full(current.local)))return false;
-    purge=data[0]==L'1';return true;
+    if(!IsUserSid(current.sid)||current.local.size()<=3)return false;
+    auto split=data.find(L'|');
+    if(split==std::wstring::npos||data.substr(split+1)!=current.sid)return false;
+    auto choice=data.substr(0,split);
+    if(!choice.empty()&&choice!=L"0"&&choice!=L"1")return false;
+    purge=choice==L"1";
+    return true;
 }
 bool OwnCredential(const std::wstring& target) {
     size_t length=wcslen(CredentialPrefix);
@@ -203,7 +227,12 @@ bool RemoveOwnedDirectory(const std::wstring& parent,const std::wstring& leaf,st
     if(leaf!=L"ChaoxingStudyTasks"&&leaf!=L"chaoxingTaskPanel"&&leaf!=L"chaoxingTaskPanel-portable")return false;
     auto base=Full(parent);if(base.size()<=3)return false;
     DWORD attributes=GetFileAttributesW(Native(base).c_str());
-    if(attributes==INVALID_FILE_ATTRIBUTES)return GetLastError()==ERROR_FILE_NOT_FOUND||GetLastError()==ERROR_PATH_NOT_FOUND;
+    if(attributes==INVALID_FILE_ATTRIBUTES) {
+        DWORD code=GetLastError();
+        if(code==ERROR_FILE_NOT_FOUND||code==ERROR_PATH_NOT_FOUND)return true;
+        errors.push_back(base);
+        return false;
+    }
     if(!(attributes&FILE_ATTRIBUTE_DIRECTORY)||(attributes&FILE_ATTRIBUTE_REPARSE_POINT)){errors.push_back(base);return false;}
     HANDLE lock=CreateFileW(Native(base).c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
         FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_BACKUP_SEMANTICS,nullptr);
@@ -213,16 +242,102 @@ bool RemoveOwnedDirectory(const std::wstring& parent,const std::wstring& leaf,st
         (info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT)){CloseHandle(lock);errors.push_back(base);return false;}
     bool result=RemoveNode(base+L"\\"+leaf,errors);CloseHandle(lock);return result;
 }
-int Ask(HWND owner) {
-    return MessageBoxW(owner,L"是否同时删除当前 Windows 用户下本软件的所有用户数据？\n\n包括：账号与登录会话、保存的登录凭据、设置、提醒记录、本地缓存和本应用通知记录。删除后无法恢复。\n\n“是”：卸载成功后删除这些数据。\n“否”：仅卸载程序，保留数据以便以后重装。\n“取消”：停止卸载。\n\n您另行下载或保存到其他位置的作业附件不会删除。",
-        L"卸载学习通作业看板 · 用户数据",MB_YESNOCANCEL|MB_ICONQUESTION|MB_DEFBUTTON2|MB_SETFOREGROUND);
+Choice Ask(ShowQuestion show,void* context) {
+    int choice=show(context,L"卸载时是否同时删除当前 Windows 用户的应用数据？\n\n"
+        L"选择“是”将删除数据；选择“否”将保留数据。",
+        L"用户数据 · 第 1 步",MB_YESNOCANCEL|MB_ICONQUESTION|MB_DEFBUTTON2);
+    if(choice!=IDYES&&choice!=IDNO)return Choice::Cancel;
+    const bool purge=choice==IDYES;
+    int confirmed=show(context,purge?
+        L"确定卸载学习通作业看板并删除当前 Windows 用户的应用数据？\n\n"
+        L"账号、登录凭据、设置、提醒记录和缓存将在卸载成功后删除，且无法恢复。另存到其他位置的作业附件会保留。":
+        L"确定卸载学习通作业看板？账号、登录信息和设置将保留。",
+        purge?L"确认卸载并删除数据 · 第 2 步":L"确认卸载 · 第 2 步",
+        MB_YESNO|(purge?MB_ICONWARNING:MB_ICONQUESTION)|MB_DEFBUTTON2);
+    if(confirmed!=IDYES)return Choice::Cancel;
+    return purge?Choice::Delete:Choice::Keep;
+}
+Choice Ask(HWND owner) {
+    return Ask(WindowQuestion,owner);
+}
+
+bool ConfirmRunningApplication(const std::wstring& executable,ShowQuestion show,void* context) {
+    const auto path=Full(executable);
+    if(path.empty())return true;
+    HANDLE token=UserToken();
+    if(!token)return true;
+    DWORD sessionId=0,bytes=0;
+    bool haveSession=GetTokenInformation(token,TokenSessionId,&sessionId,sizeof(sessionId),&bytes)!=FALSE;
+    CloseHandle(token);
+    if(!haveSession)return true;
+    const auto leaf=path.substr(path.find_last_of(L'\\')+1);
+    HANDLE snapshot=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
+    if(snapshot==INVALID_HANDLE_VALUE)return true;
+
+    std::vector<HANDLE> running;
+    PROCESSENTRY32W entry{};
+    entry.dwSize=sizeof(entry);
+    if(Process32FirstW(snapshot,&entry))do {
+        if(!Same(entry.szExeFile,leaf))continue;
+        DWORD processSession=0;
+        if(!ProcessIdToSessionId(entry.th32ProcessID,&processSession)||processSession!=sessionId)continue;
+        HANDLE process=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|SYNCHRONIZE,FALSE,entry.th32ProcessID);
+        if(!process)continue;
+        if(WaitForSingleObject(process,0)==WAIT_TIMEOUT&&IsInstalledProcess(process,path))running.push_back(process);
+        else CloseHandle(process);
+    }while(Process32NextW(snapshot,&entry));
+    CloseHandle(snapshot);
+    if(running.empty())return true;
+
+    bool confirmed=show(context,L"学习通作业看板仍在运行。继续卸载将强制关闭看板及其作业窗口，未保存的内容可能丢失。\n\n确定关闭并继续卸载吗？",
+        L"确认关闭看板 · 第 3 步",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)==IDYES;
+    bool closed=true;
+    for(auto process:running) {
+        if(confirmed&&WaitForSingleObject(process,0)==WAIT_TIMEOUT) {
+            HANDLE target=OpenProcess(PROCESS_TERMINATE|PROCESS_QUERY_LIMITED_INFORMATION,FALSE,GetProcessId(process));
+            if(target) {
+                if(IsInstalledProcess(target,path))TerminateProcess(target,0);
+                CloseHandle(target);
+            }
+            if(WaitForSingleObject(process,4000)!=WAIT_OBJECT_0)closed=false;
+        }
+        CloseHandle(process);
+    }
+    if(confirmed&&!closed)show(context,L"无法关闭正在运行的看板。请从托盘退出面板后重新卸载。",
+        L"无法关闭看板",MB_OK|MB_ICONWARNING);
+    return confirmed&&closed;
+}
+bool ConfirmRunningApplication(const std::wstring& executable,HWND owner) {
+    return ConfirmRunningApplication(executable,WindowQuestion,owner);
+}
+
+HANDLE LockApplicationData(const Context& context) {
+    // The installed and portable applications share the same per-user mutex.
+    // Owning a new mutex prevents either build from opening the profile during cleanup.
+    if(!IsUserSid(context.sid))return nullptr;
+    HANDLE mutex=CreateMutexW(nullptr,TRUE,(L"Local\\chaoxingTaskPanel-"+context.sid).c_str());
+    if(mutex&&GetLastError()==ERROR_ALREADY_EXISTS) {
+        CloseHandle(mutex);
+        return nullptr;
+    }
+    return mutex;
 }
 
 std::vector<std::wstring> Clean(const Context& context,bool purge) {
-    std::vector<std::wstring> errors;RemoveStartup(errors);
+    std::vector<std::wstring> errors;
+    if(purge) {
+        // Remove the files that restore accounts before contacting notification services.
+        // WebView2 can still be releasing the profile after the dashboard exits.
+        for(int attempt=0;attempt<8;attempt++) {
+            errors.clear();
+            if(RemoveOwnedDirectory(context.local,L"ChaoxingStudyTasks",errors))break;
+            if(errors.empty())errors.push_back(L"账号、设置与浏览器数据目录");
+            if(attempt<7)Sleep(500);
+        }
+    }
+    RemoveStartup(errors);
     if(!purge)return errors;
     RemoveCredentials(errors);ClearNotificationHistory(errors);RemoveNotificationSettings(errors);RemoveLegacyShortcuts(errors);
-    RemoveOwnedDirectory(context.local,L"ChaoxingStudyTasks",errors);
     // Hold LocalAppData and Temp against redirects while inspecting the bundle cache.
     // A junction used as the owned leaf is unlinked; a redirected parent is refused.
     std::vector<HANDLE> locks;
@@ -257,25 +372,45 @@ std::wstring Property(MSIHANDLE session,const wchar_t* name) {
     if(MsiGetPropertyW(session,name,result.data(),&count)!=ERROR_SUCCESS)return L"";result.resize(count);return result;
 }
 bool Removing(MSIHANDLE session) {return Property(session,L"REMOVE")==L"ALL"&&Property(session,L"UPGRADINGPRODUCTCODE").empty();}
+int InstallerQuestion(void* value,const wchar_t* text,const wchar_t*,UINT flags) {
+    MSIHANDLE record=MsiCreateRecord(0);
+    if(!record)return 0;
+    MsiRecordSetStringW(record,0,text);
+    int result=MsiProcessMessage(*static_cast<MSIHANDLE*>(value),static_cast<INSTALLMESSAGE>(INSTALLMESSAGE_USER|flags),record);
+    MsiCloseHandle(record);
+    return result;
+}
+}
+std::wstring UserDataCleanup::InstalledExecutable(MSIHANDLE session) {
+    auto product=Property(session,L"ProductCode");
+    if(product.empty())return {};
+    MSIHANDLE database=MsiGetActiveDatabase(session),view=0,record=0;
+    if(!database)return {};
+    wchar_t component[39]{};
+    DWORD size=ARRAYSIZE(component);
+    if(MsiDatabaseOpenViewW(database,L"SELECT ComponentId FROM Component WHERE Component='MainComponent'",&view)==ERROR_SUCCESS&&
+        MsiViewExecute(view,0)==ERROR_SUCCESS&&MsiViewFetch(view,&record)==ERROR_SUCCESS)
+        MsiRecordGetStringW(record,1,component,&size);
+    if(record)MsiCloseHandle(record);
+    if(view)MsiCloseHandle(view);
+    MsiCloseHandle(database);
+    if(!component[0])return {};
+    wchar_t path[32768];
+    size=ARRAYSIZE(path);
+    if(MsiGetComponentPathW(product.c_str(),component,path,&size)!=INSTALLSTATE_LOCAL)return {};
+    return Full(path);
 }
 extern "C" __declspec(dllexport) UINT WINAPI PromptUninstallData(MSIHANDLE session) {
     if(!Removing(session)||!Property(session,L"DATACHOICE_MADE").empty())return ERROR_SUCCESS;
     int level=_wtoi(Property(session,L"UILevel").c_str());
     if(level<INSTALLUILEVEL_BASIC)return ERROR_SUCCESS; // Silent removal preserves data unless explicitly requested.
-    MSIHANDLE record=MsiCreateRecord(0);
-    MsiRecordSetStringW(record,0,L"是否同时删除当前 Windows 用户下学习通作业看板的所有账号、登录会话、保存的凭据、设置、提醒记录和缓存？删除后无法恢复。选择“否”保留数据，选择“取消”停止卸载。");
-    int result=MsiProcessMessage(session,static_cast<INSTALLMESSAGE>(INSTALLMESSAGE_USER|MB_YESNOCANCEL|MB_ICONQUESTION|MB_DEFBUTTON2),record);
-    MsiCloseHandle(record);if(result==IDCANCEL)return ERROR_INSTALL_USEREXIT;
-    MsiSetPropertyW(session,L"DELETEUSERDATA",result==IDYES?L"1":L"0");
+    auto choice=UserDataCleanup::Ask(InstallerQuestion,&session);
+    if(choice==UserDataCleanup::Choice::Cancel||
+        !UserDataCleanup::ConfirmRunningApplication(UserDataCleanup::InstalledExecutable(session),InstallerQuestion,&session))
+        return ERROR_INSTALL_USEREXIT;
+    UINT status=MsiSetPropertyW(session,L"DELETEUSERDATA",choice==UserDataCleanup::Choice::Delete?L"1":L"0");
+    if(status!=ERROR_SUCCESS)return status;
     return MsiSetPropertyW(session,L"DATACHOICE_MADE",L"1");
-}
-extern "C" __declspec(dllexport) UINT WINAPI PrepareUninstallCleanup(MSIHANDLE session) {
-    if(!Removing(session))return ERROR_SUCCESS;
-    UserDataCleanup::Context context;
-    if(!UserDataCleanup::CurrentContext(context))return ERROR_INSTALL_FAILURE;
-    auto sid=Property(session,L"UserSID");if(!sid.empty()&&sid!=context.sid)return ERROR_INSTALL_FAILURE;
-    auto data=UserDataCleanup::Encode(context,Property(session,L"DELETEUSERDATA")==L"1");
-    return MsiSetPropertyW(session,L"CleanupStartup",data.c_str());
 }
 extern "C" __declspec(dllexport) UINT WINAPI CommitUninstallCleanup(MSIHANDLE session) {
     UserDataCleanup::Context context;bool purge=false;
@@ -289,5 +424,15 @@ extern "C" __declspec(dllexport) UINT WINAPI CommitUninstallCleanup(MSIHANDLE se
         MSIHANDLE record=MsiCreateRecord(2);MsiRecordSetStringW(record,0,L"[2]");
         MsiRecordSetStringW(record,1,L"PANEL_CLEANUP_WARNING");MsiRecordSetStringW(record,2,message.c_str());
         MsiProcessMessage(session,INSTALLMESSAGE_WARNING,record);MsiCloseHandle(record);
-    }return ERROR_SUCCESS; // The uninstall transaction is already committed.
+    }else if(purge) {
+        MSIHANDLE record=MsiCreateRecord(2);
+        if(record) {
+            MsiRecordSetStringW(record,0,L"[2]");
+            MsiRecordSetStringW(record,1,L"PANEL_CLEANUP_DONE");
+            MsiRecordSetStringW(record,2,L"Application user data cleanup completed.");
+            MsiProcessMessage(session,INSTALLMESSAGE_INFO,record);
+            MsiCloseHandle(record);
+        }
+    }
+    return ERROR_SUCCESS;
 }

@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyTitle>学习通作业看板</AssemblyTitle>
     <Product>学习通作业看板</Product>
-    <Version>1.5.0</Version>
+    <Version>1.5.1</Version>
     <AssemblyName>chaoxingTaskPanel</AssemblyName>
     <RootNamespace>StudyTasks</RootNamespace>
     <ApplicationIcon>StudyTasks.ico</ApplicationIcon>

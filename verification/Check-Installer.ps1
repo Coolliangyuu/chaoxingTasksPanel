@@ -37,18 +37,22 @@ $remove=Rows 'SELECT `Sequence` FROM `InstallExecuteSequence` WHERE `Action`=''R
 $components=Rows 'SELECT `Sequence` FROM `InstallExecuteSequence` WHERE `Action`=''ProcessComponents''' 1
 Assert ([int]$initialize[0][0] -lt [int]$remove[0][0] -and [int]$remove[0][0] -lt [int]$components[0][0]) 'Old product removal is inside rollback transaction before file operations'
 $cleanup=Rows 'SELECT `Condition` FROM `InstallExecuteSequence` WHERE `Action`=''CleanupStartup''' 1
-Assert ($cleanup[0][0] -eq 'REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE') 'Upgrade preserves the existing autostart preference'
+$fallbackCondition='REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND NOT CLIENT_CLEANUP'
+Assert ($cleanup[0][0] -eq $fallbackCondition) 'Fallback cleanup is excluded during upgrade or client cleanup'
 $commit=Rows 'SELECT `Type`,`Source`,`Target` FROM `CustomAction` WHERE `Action`=''CleanupStartup''' 3
-Assert ($commit[0][0] -eq '1537' -and $commit[0][1] -eq 'ModernUIActions' -and $commit[0][2] -eq 'CommitUninstallCleanup') 'User cleanup runs natively on successful commit, impersonating the uninstalling user'
+Assert ($commit[0][0] -eq '1601' -and $commit[0][1] -eq 'ModernUIActions' -and $commit[0][2] -eq 'CommitUninstallCleanup') 'User cleanup runs on commit in the user context and cannot roll back the uninstall'
+$binding=Rows 'SELECT Type,Source,Target FROM CustomAction WHERE Action=''PrepareUninstallCleanup''' 3
+Assert ($binding[0][0] -eq '51' -and $binding[0][1] -eq 'CleanupStartup' -and $binding[0][2] -eq '[DELETEUSERDATA]|[UserSID]') 'Preparation passes only the selected mode and MSI user SID'
 $prepare=Rows 'SELECT `Sequence`,`Condition` FROM `InstallExecuteSequence` WHERE `Action`=''PrepareUninstallCleanup''' 2
 $commitSequence=Rows 'SELECT `Sequence` FROM `InstallExecuteSequence` WHERE `Action`=''CleanupStartup''' 1
-Assert ($prepare[0][1] -eq 'REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE' -and [int]$prepare[0][0] -lt [int]$commitSequence[0][0] -and [int]$commitSequence[0][0] -lt 6600) 'Cleanup is prepared within the transaction, scheduled before InstallFinalize, and skipped on upgrade'
+Assert ($prepare[0][1] -eq $fallbackCondition -and [int]$prepare[0][0] -lt [int]$commitSequence[0][0] -and [int]$commitSequence[0][0] -lt 6600) 'Fallback preparation and commit share the same exclusion condition'
 foreach($sequence in @('InstallUISequence','InstallExecuteSequence')) {
     $prompt=Rows ('SELECT `Condition` FROM `{0}` WHERE `Action`=''PromptUninstallData''' -f $sequence) 1
     Assert ($prompt[0][0] -eq 'REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND NOT DATACHOICE_MADE') ("Uninstall data fallback exists without duplicate prompting in $sequence")
 }
 $secure=Rows 'SELECT `Value` FROM `Property` WHERE `Property`=''SecureCustomProperties''' 1
 Assert (($secure[0][0] -split ';') -contains 'DELETEUSERDATA' -and ($secure[0][0] -split ';') -contains 'DATACHOICE_MADE') 'Data choice crosses the client/server boundary'
+Assert (($secure[0][0] -split ';') -contains 'CLIENT_CLEANUP') 'Client cleanup mode crosses the client/server boundary'
 $dialogs=Rows 'SELECT `Dialog`,`Control_First`,`Control_Default`,`Control_Cancel` FROM `Dialog`' 4
 $controls=Rows 'SELECT `Dialog_`,`Control`,`Control_Next`,`Type` FROM `Control`' 4
 foreach($dialog in $dialogs) {

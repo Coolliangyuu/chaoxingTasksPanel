@@ -35,10 +35,13 @@ struct UI {
     HFONT body=nullptr,heading=nullptr,small=nullptr,brand=nullptr;
     HBRUSH white=nullptr,pale=nullptr;
     HICON icon=nullptr;
-    std::wstring path,version=L"1.5.0";
+    std::wstring path,version,installedExecutable,installerSid;
     Mode mode=Mode::Install;
     bool installed=false,upgrade=false,removeRequested=false;
-    bool deleteData=false,dataChoiceMade=false,cleanupWarning=false,ownerSet=false;
+    bool deleteData=false,cleanupCompleted=false,cleanupWarning=false,ownerSet=false;
+    bool clientCleanup=false;
+    UserDataCleanup::Context cleanupContext;
+    HANDLE dataLock=nullptr;
     HWND previousOwner=nullptr;
     int page=0,percent=0;
     UINT outcome=ERROR_INSTALL_FAILURE;
@@ -112,6 +115,10 @@ std::wstring ReadEdit() {
     int n=GetWindowTextLengthW(ui.edit); std::wstring value(n+1,L'\0');
     GetWindowTextW(ui.edit,value.data(),n+1); value.resize(n); return value;
 }
+bool UninstallSucceeded() {
+    return ui.mode==Mode::Uninstall&&ui.ended&&
+        (ui.outcome==ERROR_SUCCESS||ui.outcome==ERROR_SUCCESS_REBOOT_REQUIRED);
+}
 void SetPage(int page) {
     ui.page=page;
     bool location=page==1,summary=page==2||page==5,progress=page==3,finish=page==4;
@@ -121,7 +128,9 @@ void SetPage(int page) {
     ShowWindow(ui.status,progress?SW_SHOW:SW_HIDE);
     ShowWindow(ui.back,(page==1||page==2)?SW_SHOW:SW_HIDE);
     ShowWindow(ui.next,progress?SW_HIDE:SW_SHOW);
-    ShowWindow(ui.cancel,finish?SW_HIDE:SW_SHOW);
+    bool retry=finish&&UninstallSucceeded()&&ui.clientCleanup&&ui.deleteData&&ui.cleanupWarning;
+    ShowWindow(ui.cancel,finish&&!retry?SW_HIDE:SW_SHOW);
+    SetWindowTextW(ui.cancel,retry?L"退出向导":L"取消");
     ShowWindow(ui.note,location||summary?SW_SHOW:SW_HIDE);
     const wchar_t* title=L"欢迎安装";
     const wchar_t* description=L"学习通作业看板，让作业状态与截止时间一目了然。\n适用于 Windows 10 22H2 / Windows 11（64 位）。";
@@ -137,12 +146,17 @@ void SetPage(int page) {
     if(finish) {
         bool success=ui.outcome==ERROR_SUCCESS||ui.outcome==ERROR_SUCCESS_REBOOT_REQUIRED;
         title=success?L"已完成":(ui.outcome==ERROR_INSTALL_USEREXIT?L"操作已取消":L"操作未能完成");
-        description=success?(ui.mode==Mode::Uninstall?(ui.cleanupWarning?L"应用已卸载。部分数据未能清理，请按刚才的提示检查。":
-            ui.deleteData?L"应用已卸载，当前 Windows 用户下的本应用数据已清理。":L"应用已卸载，个人账号和设置已保留。"):
+        if(retry)title=L"数据清理未完成";
+        description=success?(ui.mode==Mode::Uninstall?(ui.cleanupWarning?
+            (retry?L"应用已卸载。部分数据仍待清理，点击「重试清理」再试。":L"应用已卸载。部分项目未清理，请查看提示。"):
+            ui.deleteData?(ui.cleanupCompleted?L"应用已卸载，当前 Windows 用户下的本应用数据已清理。":
+                L"应用已卸载。未能确认用户数据已全部清理，可查看卸载日志。"):L"应用已卸载，个人账号和设置已保留。"):
             L"学习通作业看板已就绪。可以从桌面或开始菜单打开。"):
-            (ui.outcome==ERROR_INSTALL_USEREXIT?L"Windows 已结束本次操作。可以稍后重新运行安装包。":L"请检查安装权限与磁盘空间，然后重新运行安装包。可保存 MSI 安装日志进一步排查。" );
-        if(ui.outcome==ERROR_SUCCESS_REBOOT_REQUIRED) description=L"操作已完成。请重新启动 Windows，以完成剩余更改。";
-        button=L"完成";
+            (ui.outcome==ERROR_INSTALL_USEREXIT?L"Windows 已结束本次操作。可以稍后重新运行安装包。":
+                ui.mode==Mode::Uninstall?L"Windows Installer 未能完成卸载。可保存 MSI 卸载日志查看具体原因。":
+                L"请检查安装权限与磁盘空间，然后重新运行安装包。可保存 MSI 安装日志进一步排查。");
+        if(ui.outcome==ERROR_SUCCESS_REBOOT_REQUIRED&&!ui.cleanupWarning) description=L"操作已完成。请重新启动 Windows，以完成剩余更改。";
+        button=retry?L"重试清理":L"完成";
     }
     SetWindowTextW(ui.title,title);SetWindowTextW(ui.description,description);SetWindowTextW(ui.next,button);
     SetWindowTextW(ui.note,location?(ui.upgrade?L"已沿用原安装位置，可在此调整。":L"升级时会自动沿用这里的位置。"):
@@ -207,20 +221,51 @@ void RequestCancel() {
     }
     InterlockedExchange(&ui.canceled,1);SetEvent(ui.chosen);DestroyWindow(ui.window);
 }
+
 void BeginOperation() {
-    if(ui.mode==Mode::Uninstall&&!ui.dataChoiceMade) {
-        int choice=UserDataCleanup::Ask(ui.window);
-        if(choice==IDCANCEL) {
+    if(ui.mode==Mode::Uninstall) {
+        auto choice=UserDataCleanup::Ask(ui.window);
+        if(choice==UserDataCleanup::Choice::Cancel||!UserDataCleanup::ConfirmRunningApplication(ui.installedExecutable,ui.window)) {
             if(ui.removeRequested)RequestCancel();
             return;
         }
-        ui.deleteData=choice==IDYES;ui.dataChoiceMade=true;
+        ui.deleteData=choice==UserDataCleanup::Choice::Delete;
+        const bool verified=UserDataCleanup::CurrentContext(ui.cleanupContext)&&
+            (ui.installerSid.empty()||ui.installerSid==ui.cleanupContext.sid);
+        if(ui.deleteData) {
+            if(verified)ui.dataLock=UserDataCleanup::LockApplicationData(ui.cleanupContext);
+            if(!ui.dataLock) {
+                MessageBoxW(ui.window,verified?
+                    L"看板数据仍在使用中。请退出托盘中的安装版或便携版，再重新卸载。":
+                    L"无法核实当前 Windows 用户的数据目录。请在原来使用看板的 Windows 账号中重新卸载。",
+                    L"无法开始删除用户数据",MB_OK|MB_ICONWARNING);
+                if(ui.removeRequested)RequestCancel();
+                return;
+            }
+        }
+        ui.clientCleanup=verified;
+        SetWindowPos(ui.window,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOOWNERZORDER);
     }
     // Keep the user's active installer as the elevation owner. Windows still
     // controls whether and how the secure-desktop consent dialog is displayed.
     SetForegroundWindow(ui.window);SetActiveWindow(ui.window);
     AllowSetForegroundWindow(ASFW_ANY);
     SetPage(3);SetWindowTextW(ui.status,L"正在准备 Windows 安装服务…");SetEvent(ui.chosen);
+}
+void CompleteUserCleanup() {
+    SetPage(3);
+    ShowWindow(ui.cancel,SW_HIDE);
+    SetWindowTextW(ui.status,L"正在清理当前 Windows 用户的数据…");
+    UpdateWindow(ui.window);
+    auto errors=UserDataCleanup::Clean(ui.cleanupContext,ui.deleteData);
+    ui.cleanupCompleted=errors.empty();
+    ui.cleanupWarning=!errors.empty();
+    SetPage(4);
+    if(ui.cleanupWarning) {
+        std::wstring message=L"应用已卸载。以下项目还未清理：\n";
+        for(size_t i=0;i<std::min<size_t>(errors.size(),8);i++)message+=L"\n"+errors[i];
+        MessageBoxW(ui.window,message.c_str(),L"用户数据清理未完成",MB_OK|MB_ICONWARNING);
+    }
 }
 LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM w,LPARAM l) {
     switch(message) {
@@ -303,20 +348,29 @@ LRESULT CALLBACK WindowProc(HWND window,UINT message,WPARAM w,LPARAM l) {
             else if(ui.page==1&&ValidatePath())SetPage(2);
             else if(ui.page==2)BeginOperation();
             else if(ui.page==5){ui.mode=ui.removeRequested?Mode::Uninstall:Mode::Repair;BeginOperation();}
-            else if(ui.page==4)DestroyWindow(window);
+            else if(ui.page==4) {
+                if(UninstallSucceeded()&&ui.clientCleanup&&ui.deleteData&&ui.cleanupWarning)CompleteUserCleanup();
+                else DestroyWindow(window);
+            }
             break;
         } return 0;
     }
     case StatusMessage: {auto text=reinterpret_cast<std::wstring*>(l);if(ui.page==3&&!ui.canceled)SetWindowTextW(ui.status,text->c_str());delete text;return 0;}
     case ProgressMessage:ui.percent=std::clamp(static_cast<int>(w),0,100);InvalidateRect(window,nullptr,FALSE);return 0;
-    case FinishMessage:ui.outcome=static_cast<UINT>(w);SetPage(4);return 0;
+    case FinishMessage:
+        ui.outcome=static_cast<UINT>(w);
+        if(ui.clientCleanup&&UninstallSucceeded())CompleteUserCleanup();
+        else SetPage(4);
+        return 0;
     case WM_CLOSE:RequestCancel();return 0;
     case WM_DPICHANGED: {
         ui.dpi=HIWORD(w);auto suggested=reinterpret_cast<RECT*>(l);
         SetWindowPos(window,nullptr,suggested->left,suggested->top,suggested->right-suggested->left,suggested->bottom-suggested->top,SWP_NOZORDER|SWP_NOACTIVATE);
         Fonts();Layout();return 0;
     }
-    case WM_DESTROY:ui.window=nullptr;SetEvent(ui.chosen);PostQuitMessage(0);return 0;
+    case WM_DESTROY:
+        if(ui.dataLock){CloseHandle(ui.dataLock);ui.dataLock=nullptr;}
+        ui.window=nullptr;SetEvent(ui.chosen);PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(window,message,w,l);
 }
@@ -366,9 +420,12 @@ extern "C" __declspec(dllexport) UINT WINAPI InitializeEmbeddedUI(MSIHANDLE sess
     ui.removeRequested=ReadProperty(session,L"REMOVE")==L"ALL";
     if((*level&7)<INSTALLUILEVEL_FULL&&(!ui.removeRequested||(*level&7)<INSTALLUILEVEL_BASIC))return *level&7;
     ui.mode=Mode::Install;
-    ui.deleteData=false;ui.dataChoiceMade=false;ui.cleanupWarning=false;
+    ui.deleteData=false;ui.cleanupCompleted=false;ui.cleanupWarning=false;
+    ui.clientCleanup=false;ui.cleanupContext={};
     ui.canceled=0;ui.hadError=0;ui.ended=false;ui.outcome=ERROR_INSTALL_FAILURE;
     ui.path=ReadProperty(session,L"INSTALLDIR");ui.version=ReadProperty(session,L"ProductVersion");
+    ui.installerSid=ReadProperty(session,L"UserSID");
+    ui.installedExecutable=UserDataCleanup::InstalledExecutable(session);
     if(ui.path.empty()) {
         HKEY key=nullptr;wchar_t path[32768];DWORD size=sizeof(path),type=0;
         if(RegOpenKeyExW(HKEY_LOCAL_MACHINE,L"Software\\CoolLiangYu\\chaoxingTasksPanel",0,KEY_READ|KEY_WOW64_64KEY,&key)==ERROR_SUCCESS) {
@@ -396,11 +453,6 @@ extern "C" __declspec(dllexport) UINT WINAPI InitializeEmbeddedUI(MSIHANDLE sess
     ui.thread=CreateThread(nullptr,0,UIThread,nullptr,0,nullptr);
     if(!ui.thread){CloseThread();return INSTALLUILEVEL_FULL;}
     WaitForSingleObject(ui.ready,INFINITE);
-    if(ui.window) {
-        HWND owner=ui.window;
-        MsiSetInternalUI(INSTALLUILEVEL_NOCHANGE,&owner);
-        ui.previousOwner=owner;ui.ownerSet=true;
-    }
     WaitForSingleObject(ui.chosen,INFINITE);
     if(ui.canceled){
         if(ui.ownerSet){HWND owner=ui.previousOwner;MsiSetInternalUI(INSTALLUILEVEL_NOCHANGE,&owner);ui.ownerSet=false;}
@@ -411,11 +463,23 @@ extern "C" __declspec(dllexport) UINT WINAPI InitializeEmbeddedUI(MSIHANDLE sess
         *level=INSTALLUILEVEL_FULL;
         return ERROR_SUCCESS;
     }
+    // A system progress dialog owned by the wizard would stay above it.
+    if(ui.window&&ui.mode!=Mode::Uninstall) {
+        HWND owner=ui.window;
+        MsiSetInternalUI(INSTALLUILEVEL_NOCHANGE,&owner);
+        ui.previousOwner=owner;ui.ownerSet=true;
+    }
     MsiSetPropertyW(session,L"INSTALLDIR",ui.path.c_str());
     if(ui.mode==Mode::Uninstall) {
-        MsiSetPropertyW(session,L"REMOVE",L"ALL");
-        MsiSetPropertyW(session,L"DELETEUSERDATA",ui.deleteData?L"1":L"0");
-        MsiSetPropertyW(session,L"DATACHOICE_MADE",L"1");
+        if(MsiSetPropertyW(session,L"REMOVE",L"ALL")!=ERROR_SUCCESS||
+            MsiSetPropertyW(session,L"DELETEUSERDATA",ui.deleteData?L"1":L"0")!=ERROR_SUCCESS||
+            MsiSetPropertyW(session,L"DATACHOICE_MADE",L"1")!=ERROR_SUCCESS||
+            (ui.clientCleanup&&MsiSetPropertyW(session,L"CLIENT_CLEANUP",L"1")!=ERROR_SUCCESS)) {
+            ui.clientCleanup=false;
+            PostMessageW(ui.window,FinishMessage,ERROR_INSTALL_FAILURE,0);
+            CloseThread();
+            return ERROR_INSTALL_FAILURE;
+        }
     }
     if(ui.mode==Mode::Repair){MsiSetPropertyW(session,L"REINSTALL",L"ALL");MsiSetPropertyW(session,L"REINSTALLMODE",L"amus");}
     *level=INSTALLUILEVEL_NONE|INSTALLUILEVEL_SOURCERESONLY|UacOnly;
@@ -458,6 +522,7 @@ extern "C" __declspec(dllexport) UINT WINAPI CheckUpgradeOrder(MSIHANDLE session
 
 extern "C" __declspec(dllexport) INT WINAPI EmbeddedUIHandler(UINT type,MSIHANDLE record) {
     UINT message=type&0xff000000;
+    if(message==INSTALLMESSAGE_INFO&&RecordString(record,1)==L"PANEL_CLEANUP_DONE")ui.cleanupCompleted=true;
     static long long total=0,current=0,ticksPerAction=0;static bool backward=false,actionTicks=false;
     if(message==INSTALLMESSAGE_PROGRESS) {
         int event=MsiRecordGetInteger(record,1);long long value=MsiRecordGetInteger(record,2);

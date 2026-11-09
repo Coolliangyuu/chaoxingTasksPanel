@@ -23,13 +23,14 @@ int wmain(int argc,wchar_t** argv) {
         UserDataCleanup::Context real;
         Check(UserDataCleanup::CurrentContext(real),"Original user identity and LocalAppData resolve");
         bool purge=false;
-        Check(UserDataCleanup::DecodeForUser(UserDataCleanup::Encode(real,true),real,purge)&&purge,"Delete choice round-trips for the original user");
-        Check(UserDataCleanup::DecodeForUser(UserDataCleanup::Encode(real,false),real,purge)&&!purge,"Keep choice round-trips");
+        Check(UserDataCleanup::DecodeForUser(L"1|"+real.sid,real,purge)&&purge,"Delete choice is bound to the original user");
+        Check(UserDataCleanup::DecodeForUser(L"0|"+real.sid,real,purge)&&!purge,"Keep choice is bound to the original user");
+        Check(UserDataCleanup::DecodeForUser(L"|"+real.sid,real,purge)&&!purge,"Absent deletion flag defaults to keep");
         auto another=real;another.sid+=L"-1";
-        Check(!UserDataCleanup::DecodeForUser(UserDataCleanup::Encode(another,true),real,purge),"Different Windows user refused");
-        another=real;another.local=root;
-        Check(!UserDataCleanup::DecodeForUser(UserDataCleanup::Encode(another,true),real,purge),"Redirected data path refused");
-        Check(!UserDataCleanup::DecodeForUser(L"1|"+real.sid+L"|",real,purge),"Empty data path refused");
+        Check(!UserDataCleanup::DecodeForUser(L"1|"+another.sid,real,purge),"Different Windows user refused");
+        another=real;another.sid=L"S-1-5-18";
+        Check(!UserDataCleanup::DecodeForUser(L"1|"+another.sid,another,purge),"System account refused even when the SID matches");
+        Check(!UserDataCleanup::DecodeForUser(L"1|",real,purge),"Missing MSI user SID refused");
         Check(!UserDataCleanup::DecodeForUser(L"1|"+real.sid+L"|"+real.local+L"|extra",real,purge),"Malformed data refused");
         Check(UserDataCleanup::OwnCredential(L"ChaoxingStudyTasks/AutoLogin/account-1")&&
             !UserDataCleanup::OwnCredential(L"ChaoxingStudyTasks/AutoLogin/")&&

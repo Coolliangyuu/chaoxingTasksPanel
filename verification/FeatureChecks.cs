@@ -107,7 +107,7 @@ internal static class FeatureChecks
         Check(calls.SequenceEqual(new[]{0,1}) && update.FellBack && update.Source==1 && update.HasUpdate,
             "GitHub failure falls back to Gitee with correct download source");
         Check(UpdateService.ReleaseUrl(update.Source).StartsWith("https://gitee.com/"),"Fallback download opens Gitee");
-        Check(!new UpdateResult(new Version(1,5,0,0),0).HasUpdate && !new UpdateResult(new Version(1,4,10,0),0).HasUpdate,
+        Check(!new UpdateResult(UpdateService.CurrentVersion,0).HasUpdate && !new UpdateResult(new Version(1,5,0,0),0).HasUpdate,
             "Equal and older versions do not prompt");
         Check(!new UpdateResult(null,1,Failure:"offline").HasUpdate,"Failed checks do not prompt");
         using(var payload=JsonDocument.Parse("{\"tag_name\":\"v1.6.0\"}"))

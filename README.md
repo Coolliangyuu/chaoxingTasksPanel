@@ -4,11 +4,11 @@
 
 A Windows desktop dashboard for Chaoxing (Xuexitong) assignments. See what is due across your courses, check submission status, and open assignment details or download attachments from the dashboard.
 
-`Windows x64` · `C# / .NET 10` · `WinForms / WebView2` · `v1.5.0`
+`Windows x64` · `C# / .NET 10` · `WinForms / WebView2` · `v1.5.1`
 
 ## Screenshots
 
-These previews use the offline version with fictional assignments and accounts. The application UI is in Simplified Chinese.
+These previews show the application with fictional assignments and accounts, rendered offline. The application UI is in Simplified Chinese.
 
 ### Assignment dashboard
 
@@ -20,22 +20,22 @@ These previews use the offline version with fictional assignments and accounts. 
 
 ### Settings
 
-![Version 1.5.0 settings with deadline reminders, test notifications and automatic update checks](screenshots/demo-settings.png)
+![Version 1.5.1 settings with deadline reminders, test notifications and automatic update checks](screenshots/demo-settings.png)
 
 ## Features
 
-| Feature                          | Description                                                                                                                                                                                                                                  |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Assignment dashboard             | See each assignment, its course, submission status, deadline in Beijing time, and time remaining.                                                                                                                                            |
-| Filtering and sorting            | Filter pending or completed assignments. Click the status, deadline, or time-remaining header to toggle sorting. Overdue, unsubmitted assignments have a distinct status. Click the assignment header to restore the default order.          |
-| Automatic refresh                | The dashboard synchronizes every five minutes. Select Refresh Now to sync on demand.                                                                                                                                                         |
-| Assignment details and downloads | Open each assignment in its own window and switch via Alt+Tab or taskbar previews. Choose where to save attachments. Details and attachment preview windows are 100 pixels wider in v1.5.0.                                                  |
-| Multiple accounts                | Add, switch, or sign out of accounts independently. Account management shows each account's name and masked phone number when available.                                                                                                     |
-| Sign-in status                   | Check the current session at startup and display whether it is signed in, temporary, or has a known expiration. Optional persistent sign-in can attempt to sign in again when a session expires.                                             |
-| Deadline reminders               | Receive Windows notifications before deadlines and once at expiry. Customize reminder times in Settings, or select Test Notification to test immediately. Reminder history prevents duplicate notifications after restarting.                |
-| System tray                      | Closing or minimizing the main window keeps synchronization and reminders running. Double-click the tray icon to reopen it; use the tray menu to confirm exit. Optional Windows startup launches the app in the notification area.           |
-| Updates and changelog            | View and copy the bundled changelog. Automatic update checks are enabled by default and can be disabled. Choose GitHub or Gitee; GitHub failures automatically fall back to Gitee. Available updates open a release page after confirmation. |
-| Installation and upgrades        | A modern Chinese MSI wizard supports custom installation paths, direct upgrades, repair, and uninstall. Upgrades reuse the saved path and preserve user data. The portable EXE creates no desktop or Start Menu shortcuts.                   |
+| Feature | Description |
+| --- | --- |
+| Assignment dashboard | See each assignment, its course, submission status, deadline in Beijing time, and time remaining. |
+| Filtering and sorting | Filter pending or completed assignments. Click the status, deadline, or time-remaining header to toggle sorting. Overdue, unsubmitted assignments have a distinct status. Click the assignment header to restore the default order. |
+| Automatic refresh | The dashboard synchronizes every five minutes. Select Refresh Now to sync on demand. |
+| Assignment details and downloads | Open each assignment in its own window and switch via Alt+Tab or taskbar previews. Choose where to save attachments. Details and attachment preview windows are 100 pixels wider in v1.5.0. |
+| Multiple accounts | Add, switch, or sign out of accounts independently. Account management shows each account's name and masked phone number when available. |
+| Sign-in status | Check the current session at startup and display whether it is signed in, temporary, or has a known expiration. Optional persistent sign-in can attempt to sign in again when a session expires. |
+| Deadline reminders | Receive Windows notifications before deadlines and once at expiry. Customize reminder times in Settings, or select Test Notification to test immediately. Reminder history prevents duplicate notifications after restarting. |
+| System tray | Closing or minimizing the main window keeps synchronization and reminders running. Double-click the tray icon to reopen it; use the tray menu to confirm exit. Optional Windows startup launches the app in the notification area. |
+| Updates and changelog | View and copy the bundled changelog. Automatic update checks are enabled by default and can be disabled. Choose GitHub or Gitee; GitHub failures automatically fall back to Gitee. Available updates open a release page after confirmation. |
+| Installation and upgrades | A modern Chinese MSI wizard supports custom installation paths, direct upgrades, repair, and uninstall. Upgrades reuse the saved path and preserve user data. The portable EXE creates no desktop or Start Menu shortcuts. |
 
 ## Getting started
 
@@ -62,7 +62,9 @@ The default reminders are **48, 24, 12, 6, 3, 1.5 and 1 hour**, and **30, 15, 10
 
 Exit the app from the tray, then run the new MSI. Supported upgrade packages replace the previous version without a manual uninstall, reuse the saved installation path, and preserve accounts, sessions, reminder settings and startup preferences. Opening the exact same MSI again offers repair and uninstall. For the portable build, exit and replace the EXE.
 
-Uninstalling through Windows Settings or the MSI asks whether to delete user data. **No** is the default and keeps it; **Yes** cleans the current Windows user's app data after a successful uninstall; **Cancel** stops removal. Upgrade to this installer revision first to enable the new uninstall options. Upgrades skip data cleanup. Installed and portable builds share account data, so choosing deletion also removes that shared data. Files downloaded to other locations and other Windows users' data are outside the cleanup scope.
+When uninstalling through Windows Settings or the MSI, first choose whether to keep or delete user data, then confirm the uninstall. The first prompt defaults to keeping the data, and the second defaults to stopping the uninstall. The selected cleanup runs after a successful uninstall. If some data cannot be removed, the wizard reports the remaining cleanup separately. Upgrade to this installer revision to use the new prompts. Installed and portable builds share account data, so choosing deletion also removes that shared data. Files saved elsewhere and other Windows users' data are preserved.
+
+If the installed app is still running, a third prompt asks whether to force it to close. After confirmation, the wizard waits for the app to exit and stays on top while uninstalling. When you choose to delete user data, the wizard clears the current user's account files, sessions, settings and credentials. If any item remains, you can retry from the completion page.
 
 ## Build from source
 
@@ -106,7 +108,7 @@ For compatibility details, startup troubleshooting, first-launch resets, cleanup
 chaoxingTasksPanel/
 ├── README.md                  # English documentation
 ├── README.zh-CN.md            # Simplified Chinese documentation
-├── screenshots/              # Offline v1.5.0 UI previews with fictional data
+├── screenshots/              # Offline UI previews with fictional data
 ├── StudyTasks/                # App source, web scripts, notification helper and icon
 ├── Common/                    # Shared compatibility policy and native startup check
 ├── InstallerUI/               # Native MSI UI and uninstall cleanup
