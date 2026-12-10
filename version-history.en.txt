@@ -1,0 +1,18 @@
+Chaoxing Assignments · Changelog
+
+1.6.0
+- When an assignment editor blocks Ctrl+V or the Paste menu command, try again in the same field and confirm to insert plain text at the original cursor or selection. Paste Assistant is also available in the context menu.
+- Switch between Simplified Chinese and English in Settings. Restart the app to apply the change.
+- Correctly classify and sort English assignment statuses and read English deadline countdowns.
+- Detect blocked paste attempts in assignment details. Confirm to insert plain text at the original editing position.
+
+1.5.1
+- Fix uninstall failures when deleting user data, and fix a crash during Windows notification history cleanup.
+- Separate the data choice and uninstall confirmation. Ask before force-closing a running dashboard.
+- Keep the uninstall wizard above the installer progress dialog. List remaining items and allow retrying cleanup.
+- Support direct MSI upgrades while keeping the installation path and user data.
+
+1.5.0
+- Add deadline reminders, a system tray icon, optional Windows startup and automatic update checks.
+- Add a Chinese MSI installer with custom paths, direct upgrades and optional user-data cleanup.
+- Improve Windows 10 22H2 startup compatibility and widen assignment and attachment windows.

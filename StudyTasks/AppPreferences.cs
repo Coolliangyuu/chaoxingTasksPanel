@@ -5,6 +5,7 @@ namespace StudyTasks;
 internal sealed record AppPreferences
 {
     internal static int[] DefaultMinutes => [2880, 1440, 720, 360, 180, 90, 60, 30, 15, 10, 5, 3, 2, 1];
+    public string Language { get; set; } = "zh-CN";
     public bool StartupPromptHandled { get; set; }
     public bool AutoCheckUpdates { get; set; } = true;
     public bool RemindersEnabled { get; set; } = true;

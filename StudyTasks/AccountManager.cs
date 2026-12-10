@@ -1,10 +1,12 @@
+using static StudyTasks.UiText;
+
 namespace StudyTasks;
 
 internal sealed class AccountManager : Form
 {
-    private const string ConfiguredTitle = "已配置永久登录";
-    private const string SwitchTitle = "切换到此账号";
-    private const string SignOutTitle = "退出此账号";
+    private static readonly string ConfiguredTitle = T("已配置永久登录", "Auto sign-in configured");
+    private static readonly string SwitchTitle = T("切换到此账号", "Use this account");
+    private static readonly string SignOutTitle = T("退出此账号", "Sign out");
     internal enum Command { Add, Switch }
     internal sealed record Choice(Command Action, StudyAccount Account);
     internal Choice? Selection { get; private set; }
@@ -28,7 +30,7 @@ internal sealed class AccountManager : Form
         this.reports = reports;
         this.configure = configure;
         this.signOut = signOut;
-        Text = "学习通账号管理";
+        Text = T("学习通账号管理", "Chaoxing accounts");
         Icon = Program.WindowIcon;
         Font = new Font("Microsoft YaHei UI", 10F);
         configuredButtonWidth = Math.Max(130, TextRenderer.MeasureText(ConfiguredTitle, Font).Width + 12);
@@ -50,14 +52,14 @@ internal sealed class AccountManager : Form
         layout.Controls.Add(new Label
         {
             Dock = DockStyle.Fill,
-            Text = "登录后自动读取姓名和脱敏手机号。\r\n「下次自动登录」有有效期，关闭应用后能否沿用以学习通会话为准。"
+            Text = T("登录后自动读取姓名和脱敏手机号。\r\n「下次自动登录」有有效期，关闭应用后能否沿用以学习通会话为准。", "Your name and masked phone number appear after sign-in.\r\nThe website determines how long its stay-signed-in session lasts.")
         }, 0, 0);
         list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         scroll.Controls.Add(list);
         layout.Controls.Add(scroll, 0, 1);
-        var add = Form1.MakeButton("添加账号", true);
+        var add = Form1.MakeButton(T("添加账号", "Add account"), true);
         add.Click += (_, _) => Finish(Command.Add, new StudyAccount($"Account-{Guid.NewGuid():N}"));
-        var close = Form1.MakeButton("关闭");
+        var close = Form1.MakeButton(T("关闭", "Close"));
         close.DialogResult = DialogResult.Cancel;
         CancelButton = close;
         actions.Controls.AddRange([add, close]);
@@ -107,15 +109,15 @@ internal sealed class AccountManager : Form
             signOutButton.Anchor = AnchorStyles.None;
             signOutButton.Click += async (_, _) =>
             {
-                if (MessageBox.Show(this, $"退出「{account.Label}」并从本应用的账号列表移除？此账号保存的凭据会清除，打开的作业窗口也会关闭。",
-                    "退出学习通账号", MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.OK)
+                if (MessageBox.Show(this, T($"退出「{account.Label}」并从本应用的账号列表移除？此账号保存的凭据会清除，打开的作业窗口也会关闭。", $"Sign out of {account.Label} and remove it from the app? Its saved credentials will be deleted and open assignments will close."),
+                    T("退出学习通账号", "Sign out of Chaoxing"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.OK)
                     await RemoveAccount(account);
             };
             row.Controls.Add(signOutButton, 3, 0);
             list.Controls.Add(row, 0, index++);
         }
         if (index == 0)
-            list.Controls.Add(new Label { AutoSize = true, Text = "暂无账号。点击下方「添加账号」登录学习通。", Margin = new Padding(12) }, 0, 0);
+            list.Controls.Add(new Label { AutoSize = true, Text = T("暂无账号。点击下方「添加账号」登录学习通。", "No accounts. Select Add account below to sign in."), Margin = new Padding(12) }, 0, 0);
         list.ResumeLayout(performLayout: true);
         scroll.AutoScrollPosition = new Point(-offset.X, -offset.Y);
     }
@@ -123,14 +125,14 @@ internal sealed class AccountManager : Form
     private Button CreateAutoLoginButton(StudyAccount account)
     {
         bool configured = SavedCredential.Exists(account.Profile);
-        var button = Form1.MakeButton(configured ? "" : "永久登录", configured);
+        var button = Form1.MakeButton(configured ? "" : T("永久登录", "Auto sign-in"), configured);
         button.Anchor = AnchorStyles.None;
         button.Click += (_, _) => EditAutoLogin(account);
         if (configured)
         {
             button.AutoSize = false;
             button.Size = new Size(configuredButtonWidth, Math.Max(48, Font.Height * 2 + 12));
-            button.AccessibleName = "已配置永久登录，点击修改";
+            button.AccessibleName = T("已配置永久登录，点击修改", "Auto sign-in configured. Click to edit.");
             var hintFont = new Font(Font.FontFamily, 8.25F);
             button.Disposed += (_, _) => hintFont.Dispose();
             button.Paint += (_, e) =>
@@ -143,7 +145,7 @@ internal sealed class AccountManager : Form
                 var foreground = button.Enabled ? button.ForeColor : SystemColors.GrayText;
                 var hintColor = button.Enabled ? Color.FromArgb(226, 243, 247) : foreground;
                 TextRenderer.DrawText(e.Graphics, ConfiguredTitle, button.Font, titleBounds, foreground, flags);
-                TextRenderer.DrawText(e.Graphics, "点击修改", hintFont, hintBounds, hintColor, flags);
+                TextRenderer.DrawText(e.Graphics, T("点击修改", "Click to edit"), hintFont, hintBounds, hintColor, flags);
             };
         }
         return button;
@@ -154,7 +156,7 @@ internal sealed class AccountManager : Form
         try { RenderAccounts(configure(account, this)); }
         catch (System.ComponentModel.Win32Exception)
         {
-            MessageBox.Show(this, "无法更新 Windows 凭据，请重试。", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, T("无法更新 Windows 凭据，请重试。", "Could not update the Windows credential. Try again."), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -171,7 +173,7 @@ internal sealed class AccountManager : Form
                                    IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             if (!IsDisposed)
-                MessageBox.Show(this, "账号未能退出，请重试。", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, T("账号未能退出，请重试。", "Could not sign out. Try again."), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
         {
@@ -187,7 +189,7 @@ internal sealed class AccountManager : Form
     internal void SetStatus(StudyAccount account, bool current, AccountReport? report)
     {
         if (!labels.TryGetValue(account.Profile, out var label)) return;
-        label.Text = account.Label + (current ? "  ·  当前账号" : "") + "\r\n" + (report?.Status ?? "正在检查登录…");
+        label.Text = account.Label + (current ? T("  ·  当前账号", "  ·  Current account") : "") + "\r\n" + (report?.Status ?? T("正在检查登录…", "Checking sign-in…"));
     }
 
     private void Finish(Command action, StudyAccount account)

@@ -1,3 +1,4 @@
+using static StudyTasks.UiText;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using System.ComponentModel;
@@ -36,10 +37,10 @@ public partial class Form1 : Form
     private readonly Label detail = new() { Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = Muted, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label summary = new() { AutoSize = true, ForeColor = Ink };
     private readonly ComboBox filter = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 134 };
-    private readonly Button refresh = MakeButton("立即刷新", true);
-    private readonly Button official = MakeButton("学习通网页");
-    private readonly Button dashboard = MakeButton("返回作业看板");
-    private readonly Button accountManager = MakeButton("账号管理");
+    private readonly Button refresh = MakeButton(T("立即刷新", "Refresh now"), true);
+    private readonly Button official = MakeButton(T("学习通网页", "Chaoxing website"));
+    private readonly Button dashboard = MakeButton(T("返回作业看板", "Back to dashboard"));
+    private readonly Button accountManager = MakeButton(T("账号管理", "Accounts"));
     private readonly Label activeAccount = new() { AutoSize = true, TextAlign = ContentAlignment.MiddleRight, ForeColor = Muted };
     private readonly System.Windows.Forms.Timer clock = new() { Interval = 1000 };
     private readonly System.Windows.Forms.Timer refreshTimer = new() { Interval = 300000 };
@@ -48,6 +49,7 @@ public partial class Form1 : Form
     private int sortColumn = -1;
     private int hoveredRow = -1;
     private bool sortDescending;
+    private bool statusIsSignedIn;
     private bool waitingForLogin;
     private bool showOfficial;
     private bool busy;
@@ -64,7 +66,7 @@ public partial class Form1 : Form
 
     public Form1(bool startHidden = false)
     {
-        Text = "学习通 · 作业看板";
+        Text = T("学习通 · 作业看板", "Chaoxing · Assignments");
         Icon = Program.WindowIcon;
         Font = new Font("Microsoft YaHei UI", 10F);
         BackColor = Canvas;
@@ -78,7 +80,7 @@ public partial class Form1 : Form
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var title = new Label { Text = "学习通作业看板", Font = new Font(Font, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 1, 0, 8) };
+        var title = new Label { Text = T("学习通作业看板", "Chaoxing Assignments"), Font = new Font(Font, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 1, 0, 8) };
         title.Font = new Font(title.Font.FontFamily, 21F, FontStyle.Bold);
         var header = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = Padding.Empty };
         header.Controls.AddRange([title, status]);
@@ -109,10 +111,11 @@ public partial class Form1 : Form
         UpdateActiveAccount();
 
         var tools = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
-        filter.Items.AddRange(["全部作业", "待处理", "已完成", "状态待确认"]);
+        if (English) filter.Width = 150;
+        filter.Items.AddRange([T("全部作业", "All assignments"), T("待处理", "Pending"), T("已完成", "Completed"), T("状态待确认", "Unknown status")]);
         filter.SelectedIndex = 0;
         filter.Margin = new Padding(0, 6, 10, 0);
-        filter.AccessibleName = "按作业状态筛选";
+        filter.AccessibleName = T("按作业状态筛选", "Filter by assignment status");
         summary.Margin = new Padding(9, 10, 0, 0);
         tools.Controls.AddRange([filter, refresh, official, dashboard, summary]);
         shell.Controls.Add(tools, 0, 1);
@@ -130,8 +133,8 @@ public partial class Form1 : Form
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         detail.Margin = new Padding(0, 0, 8, 0);
         footer.Controls.Add(detail, 0, 0);
-        var settings = MakeButton("⚙ 设置");
-        settings.AccessibleName = "设置";
+        var settings = MakeButton(T("⚙ 设置", "⚙ Settings"));
+        settings.AccessibleName = T("设置", "Settings");
         settings.Margin = Padding.Empty;
         settings.Click += (_, _) =>
         {
@@ -141,7 +144,7 @@ public partial class Form1 : Form
         footer.Controls.Add(settings, 1, 0);
         shell.Controls.Add(footer, 0, 3);
         Controls.Add(shell);
-        SetStatus("正在检查登录状态", "应用开启时每 5 分钟刷新一次。");
+        SetStatus(T("正在检查登录状态", "Checking sign-in"), T("应用开启时每 5 分钟刷新一次。", "Refreshes every 5 minutes while the app is running."));
         FitAccountHeader();
 
         refresh.Enabled = official.Enabled = dashboard.Enabled = accountManager.Enabled = false;
@@ -209,7 +212,7 @@ public partial class Form1 : Form
                 !AppPreferences.Current.AutoCheckUpdates || !update.HasUpdate) return;
             using var prompt = new UpdatePrompt(update);
             if (prompt.ShowDialog(this) == DialogResult.Yes && !UpdateService.OpenReleasePage(update.Source))
-                MessageBox.Show(this, "无法打开系统浏览器，请在设置中打开发行页重试。", "下载更新");
+                MessageBox.Show(this, T("无法打开系统浏览器，请在设置中打开发行页重试。", "Could not open the browser. Open the release page from Settings."), T("下载更新", "Download update"));
         }
         catch (OperationCanceledException) when (startupUpdateCancellation.IsCancellationRequested) { }
     }
@@ -241,7 +244,7 @@ public partial class Form1 : Form
             or DllNotFoundException or BadImageFormatException)
         {
             StartupDiagnostics.Write("浏览器初始化失败：" + ex);
-            Fail("无法启动内置网页。请确认电脑可用的 Microsoft Edge WebView2 运行时已安装。");
+            Fail(T("无法启动内置网页。请确认电脑可用的 Microsoft Edge WebView2 运行时已安装。", "Could not open the embedded browser. Check that Microsoft Edge WebView2 Runtime is installed."));
         }
     }
 
@@ -256,13 +259,13 @@ public partial class Form1 : Form
         RenderRows();
         SetBrowserVisible(false);
         UpdateActiveAccount();
-        SetStatus("正在检查登录状态", "正在连接当前账号…");
-        official.Text = "学习通网页";
+        SetStatus(T("正在检查登录状态", "Checking sign-in"), T("正在连接当前账号…", "Connecting to the current account…"));
+        official.Text = T("学习通网页", "Chaoxing website");
         official.Enabled = refresh.Enabled = false;
 
         if (accounts.Active is not { } account)
         {
-            SetStatus("暂无账号", "点击右上角「账号管理」，然后选择「添加账号」。");
+            SetStatus(T("暂无账号", "No account"), T("点击右上角「账号管理」，然后选择「添加账号」。", "Open Accounts in the upper right and select Add account."));
             return;
         }
         if (!accountViews.TryGetValue(account.Profile, out var view))
@@ -278,6 +281,7 @@ public partial class Form1 : Form
             if (IsDisposed) return;
             var core = view.CoreWebView2 ?? throw new InvalidOperationException("The account browser did not initialize.");
             ConfigureBrowser(core);
+            await HomeworkPaste.Attach(view, core, message => { if (!IsDisposed) detail.Text = message; });
             core.NewWindowRequested += (_, e) =>
             {
                 e.Handled = true;
@@ -290,7 +294,7 @@ public partial class Form1 : Form
                 {
                     e.Cancel = true;
                     if (ReferenceEquals(web, view))
-                        SetStatus("网页需要打开外部站点", "应用内支持超星官网登录与作业页面。");
+                        SetStatus(T("网页需要打开外部站点", "This page opens an external site"), T("应用内支持超星官网登录与作业页面。", "The app supports official Chaoxing sign-in and assignment pages."));
                     return;
                 }
                 if (!ReferenceEquals(web, view)) return;
@@ -309,13 +313,13 @@ public partial class Form1 : Form
                 catch (Exception ex) when (ex is COMException or InvalidOperationException or JsonException or TimeoutException)
                 {
                     if (!IsDisposed && version == navigationVersion)
-                        Fail("无法读取学习通网页，请稍后刷新。");
+                        Fail(T("无法读取学习通网页，请稍后刷新。", "Could not read the Chaoxing page. Try refreshing."));
                 }
             };
             core.ProcessFailed += (_, _) =>
             {
                 if (ReferenceEquals(web, view))
-                    Fail("网页组件遇到问题，请重新打开应用。");
+                    Fail(T("网页组件遇到问题，请重新打开应用。", "The embedded browser encountered a problem. Reopen the app."));
             };
         }
         official.Enabled = refresh.Enabled = true;
@@ -345,7 +349,7 @@ public partial class Form1 : Form
         catch (Exception ex) when (ex is COMException or InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception)
         {
             if (!IsDisposed)
-                MessageBox.Show(this, "账号操作未能完成，请重试。", "学习通账号管理", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, T("账号操作未能完成，请重试。", "Could not complete the account action. Try again."), T("学习通账号管理", "Chaoxing accounts"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
         {
@@ -415,7 +419,7 @@ public partial class Form1 : Form
             lastSync = null;
             RenderRows();
             official.Enabled = refresh.Enabled = false;
-            SetStatus("正在退出登录", "正在清除当前账号的本地会话…");
+            SetStatus(T("正在退出登录", "Signing out"), T("正在清除当前账号的本地会话…", "Clearing the current account’s local session…"));
         }
         if (accountViews.Remove(account.Profile, out var previousView))
         {
@@ -450,7 +454,7 @@ public partial class Form1 : Form
 
     private void UpdateActiveAccount()
     {
-        activeAccount.Text = accounts.Active is { } account ? account.Label : "尚未添加账号";
+        activeAccount.Text = accounts.Active is { } account ? account.Label : T("尚未添加账号", "No account added");
     }
 
     private async Task CheckInactiveAccounts()
@@ -508,7 +512,7 @@ public partial class Form1 : Form
                 else if (accounts.ActiveProfile == account.Profile && waitingForLogin && report.Login != AccountLogin.NeedsUser)
                     report = new(AccountLogin.SignedOut);
                 else if (knownSignedIn && report.Login != AccountLogin.SignedIn && accounts.ActiveProfile == account.Profile &&
-                         status.Text.StartsWith("已登录", StringComparison.Ordinal))
+                         statusIsSignedIn)
                     report = new(AccountLogin.SignedIn);
                 var identified = current with
                 {
@@ -555,7 +559,7 @@ public partial class Form1 : Form
         if (isActive)
         {
             UpdateActiveAccount();
-            if (report.Login == AccountLogin.SignedIn && status.Text.StartsWith("已登录", StringComparison.Ordinal))
+            if (report.Login == AccountLogin.SignedIn && statusIsSignedIn)
                 status.Text = report.Status;
         }
     }
@@ -569,7 +573,7 @@ public partial class Form1 : Form
         SetBrowserVisible(false);
         busy = true;
         refresh.Enabled = false;
-        SetStatus("正在检查登录与作业", "正在连接学习通…");
+        SetStatus(T("正在检查登录与作业", "Checking sign-in and assignments"), T("正在连接学习通…", "Connecting to Chaoxing…"));
         web.CoreWebView2.Navigate(WorkUrl);
     }
 
@@ -579,7 +583,7 @@ public partial class Form1 : Form
         if (IsDisposed || !busy || version != navigationVersion) return;
         navigationVersion++;
         web.CoreWebView2.Stop();
-        Fail("同步超时，请稍后刷新。");
+        Fail(T("同步超时，请稍后刷新。", "Sync timed out. Try refreshing."));
     }
 
     private void OpenOfficial()
@@ -622,7 +626,7 @@ public partial class Form1 : Form
         if (!result.IsSuccess || result.HttpStatusCode >= 400)
         {
             if (result.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled || busy)
-                Fail("学习通页面加载失败，请检查网络后刷新。");
+                Fail(T("学习通页面加载失败，请检查网络后刷新。", "Could not load the Chaoxing page. Check your connection and refresh."));
             return;
         }
 
@@ -633,7 +637,7 @@ public partial class Form1 : Form
             if (version != navigationVersion || IsDisposed) return;
             waitingForLogin = true;
             busy = false;
-            official.Text = "登录学习通";
+            official.Text = T("登录学习通", "Sign in to Chaoxing");
             refresh.Enabled = true;
             showOfficial = true;
             SetBrowserVisible(true);
@@ -641,14 +645,14 @@ public partial class Form1 : Form
             lastSync = null;
             RenderRows();
             SetAccountReport(account, new(AccountLogin.SignedOut));
-            SetStatus(verifiedAccounts.Contains(account.Profile) ? "登录已失效，请重新登录" : "需要登录",
-                "请在下方手动登录。勾选「下次自动登录」可在有效期内保留登录。");
+            SetStatus(verifiedAccounts.Contains(account.Profile) ? T("登录已失效，请重新登录", "Session expired. Sign in again.") : T("需要登录", "Sign-in required"),
+                T("请在下方手动登录。勾选「下次自动登录」可在有效期内保留登录。", "Sign in below. The website’s stay-signed-in option keeps the session until it expires."));
             var auto = await TryAutoLogin(account, core, CancellationToken.None,
-                () => SetStatus("正在自动登录", "正在通过超星官方登录页尝试重新登录…"));
+                () => SetStatus(T("正在自动登录", "Signing in automatically"), T("正在通过超星官方登录页尝试重新登录…", "Signing in again through the official Chaoxing page…")));
             if (auto == AutomaticLoginResult.NeedsUser && !IsDisposed && navigationVersion == version)
             {
                 SetAccountReport(account, new(AccountLogin.NeedsUser));
-                SetStatus("请在网页完成登录", "请查看超星提示，完成验证或核对账号密码。");
+                SetStatus(T("请在网页完成登录", "Complete sign-in on the website"), T("请查看超星提示，完成验证或核对账号密码。", "Follow the Chaoxing prompt to verify your account or check your credentials."));
             }
             return;
         }
@@ -664,13 +668,13 @@ public partial class Form1 : Form
             else if (waitingForLogin && IsTrusted(url))
             {
                 SetAccountReport(account, new(AccountLogin.NeedsUser));
-                SetStatus("请在网页完成登录", "请在下方完成学习通要求的验证。");
+                SetStatus(T("请在网页完成登录", "Complete sign-in on the website"), T("请在下方完成学习通要求的验证。", "Complete the verification requested below."));
             }
             else if (busy)
             {
                 showOfficial = true;
                 SetBrowserVisible(true);
-                Fail("学习通跳转到了其他页面。请在网页完成提示后刷新。");
+                Fail(T("学习通跳转到了其他页面。请在网页完成提示后刷新。", "Chaoxing opened a different page. Follow its instructions, then refresh."));
             }
             return;
         }
@@ -699,9 +703,9 @@ public partial class Form1 : Form
             autoLoginAttempts.Remove(account.Profile);
             bool needsAccountCheck = fromLogin || firstConfirmedLogin ||
                 accountReports.GetValueOrDefault(account.Profile)?.Login != AccountLogin.SignedIn;
-            official.Text = "学习通网页";
+            official.Text = T("学习通网页", "Chaoxing website");
             tasks = page.Rows;
-            reminders.Replace(account.Profile, tasks.Where(t => t.Category == "pending" && t.Deadline is not null)
+            reminders.Replace(account.Profile, tasks.Where(t => t.Category == "pending" && !t.Closed && t.State != "overdue" && t.Deadline is not null)
                 .Select(t => new ReminderAssignment(ReminderAssignment.MakeKey(account.Profile, t.Title, t.Course, t.Url),
                     t.Title, t.Course, account.Label, t.Deadline!.Value, t.Estimated)).ToArray());
             _ = reminders.Check(DateTimeOffset.UtcNow, AppPreferences.Current.RemindersEnabled, AppPreferences.Current.ReminderMinutes);
@@ -710,8 +714,8 @@ public partial class Form1 : Form
             SetBrowserVisible(showOfficial);
             RenderRows();
             var report = accountReports.GetValueOrDefault(account.Profile);
-            SetStatus(report?.Login == AccountLogin.SignedIn ? report.Status : "已登录", Footer(tasks.Count == 0 ? "学习通显示暂无作业。" :
-                page.Partial ? "作业列表可能还有后续页，可在学习通网页查看。" : "点击「查看详情」打开作业。应用每 5 分钟同步一次。"));
+            SetStatus(report?.Login == AccountLogin.SignedIn ? report.Status : T("已登录", "Signed in"), Footer(tasks.Count == 0 ? T("学习通显示暂无作业。", "Chaoxing shows no assignments.") :
+                page.Partial ? T("作业列表可能还有后续页，可在学习通网页查看。", "More assignments may be available on the Chaoxing website.") : T("点击「查看详情」打开作业。应用每 5 分钟同步一次。", "Select Details to open an assignment. The app syncs every 5 minutes.")), signedIn: true);
             if (needsAccountCheck) _ = CheckAccount(account, true);
             return;
         }
@@ -733,8 +737,8 @@ public partial class Form1 : Form
         showOfficial = true;
         SetBrowserVisible(true);
         Fail(page?.Kind == "verification"
-            ? "请在下方完成学习通验证，然后点击「立即刷新」。"
-            : "暂时无法识别作业列表。可在下方查看学习通原页。");
+            ? T("请在下方完成学习通验证，然后点击「立即刷新」。", "Complete verification below, then select Refresh now.")
+            : T("暂时无法识别作业列表。可在下方查看学习通原页。", "Could not recognize the assignment list. You can view the original page below."));
     }
 
     private static WebView2 CreateBrowserView() =>
@@ -794,13 +798,14 @@ public partial class Form1 : Form
     {
         busy = false;
         refresh.Enabled = web.CoreWebView2 is not null;
-        SetStatus("暂时无法确认登录状态", Footer(message));
+        SetStatus(T("暂时无法确认登录状态", "Could not verify sign-in"), Footer(message));
     }
 
-    private string Footer(string message) => lastSync is { } sync ? $"上次同步 {sync:HH:mm}   ·   {message}" : message;
+    private string Footer(string message) => lastSync is { } sync ? T($"上次同步 {sync:HH:mm}   ·   {message}", $"Last synced at {sync:HH:mm}   ·   {message}") : message;
 
-    private void SetStatus(string title, string message)
+    private void SetStatus(string title, string message, bool signedIn = false)
     {
+        statusIsSignedIn = signedIn;
         status.Text = title;
         detail.Text = message;
     }
@@ -873,7 +878,7 @@ public partial class Form1 : Form
         grid.Scroll += (_, _) => RefreshHoveredRow();
         grid.VisibleChanged += (_, _) => RefreshHoveredRow();
         grid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle { BackColor = Color.FromArgb(229, 240, 247), ForeColor = Ink, Font = new Font(Font, FontStyle.Bold), Padding = new Padding(7, 0, 4, 0) };
-        string[] titles = ["作业", "课程", "提交状态", "截止时间（北京）", "距离截止"];
+        string[] titles = [T("作业", "Assignment"), T("课程", "Course"), T("提交状态", "Status"), T("截止时间（北京）", "Due (Beijing)"), T("距离截止", "Time left")];
         float[] weights = [25, 19, 15, 25, 16];
         int[] minimumWidths = [126, 115, 120, 190, 112];
         for (int i = 0; i < titles.Length; i++)
@@ -884,16 +889,16 @@ public partial class Form1 : Form
                 HeaderText = titles[i], FillWeight = weights[i], MinimumWidth = minimumWidths[i],
                 SortMode = sortable ? DataGridViewColumnSortMode.Programmatic : DataGridViewColumnSortMode.NotSortable
             };
-            if (sortable) column.HeaderCell.ToolTipText = "点击表头切换升序和降序";
-            else if (i == HomeworkColumn) column.HeaderCell.ToolTipText = "点击恢复默认排序";
+            if (sortable) column.HeaderCell.ToolTipText = T("点击表头切换升序和降序", "Click the header to change sort direction");
+            else if (i == HomeworkColumn) column.HeaderCell.ToolTipText = T("点击恢复默认排序", "Click to restore the default sort");
             grid.Columns.Add(column);
         }
 
         var details = new DataGridViewButtonColumn
         {
-            HeaderText = "操作",
+            HeaderText = T("操作", "Action"),
             AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
-            Width = 116,
+            Width = English ? 100 : 116,
             FlatStyle = FlatStyle.Flat,
             DefaultCellStyle = new DataGridViewCellStyle
             {
@@ -972,8 +977,7 @@ public partial class Form1 : Form
         int rank = task.Category switch
         {
             "pending" => task.IsExpired(now) ? 1 : 0,
-            "done" when task.Status.Contains("待批阅") || task.Status.Contains("待批改") ||
-                        task.Status.Contains("待评阅") || task.Status.Contains("待评分") => 2,
+            "done" when task.State == "review" => 2,
             "done" => 3,
             _ => 4
         };
@@ -991,8 +995,8 @@ public partial class Form1 : Form
         int overdue = tasks.Count(t => t.Category == "pending" && t.IsExpired(now));
         int completed = tasks.Count(t => t.Category == "done");
         int unknown = tasks.Count - pendingTasks.Length - overdue - completed;
-        summary.Text = lastSync is null ? "" : $"待处理 {pendingTasks.Length}  ·  已完成 {completed}"
-            + (overdue == 0 ? "" : $"  ·  截止未交 {overdue}") + (unknown == 0 ? "" : $"  ·  待确认 {unknown}");
+        summary.Text = lastSync is null ? "" : T($"待处理 {pendingTasks.Length}  ·  已完成 {completed}", $"Pending {pendingTasks.Length}  ·  Completed {completed}")
+            + (overdue == 0 ? "" : T($"  ·  截止未交 {overdue}", $"  ·  Overdue {overdue}")) + (unknown == 0 ? "" : T($"  ·  待确认 {unknown}", $"  ·  Unknown {unknown}"));
         IEnumerable<Homework> selected = filter.SelectedIndex switch
         {
             1 => pendingTasks,
@@ -1003,10 +1007,23 @@ public partial class Form1 : Form
         foreach (var item in SortRows(selected, now))
         {
             string deadline = item.Deadline is { } end
-                ? end.ToOffset(TimeSpan.FromHours(8)).ToString(item.Estimated ? "'约 'yyyy-MM-dd HH:mm" : "yyyy-MM-dd HH:mm")
+                ? (item.Estimated ? T("约 ", "≈ ") : "") + end.ToOffset(TimeSpan.FromHours(8))
+                    .ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)
                 : "—";
-            string status = item.Category == "pending" && item.IsExpired(now) ? "已截止，未提交" : item.Status;
-            int index = grid.Rows.Add(item.Title, item.Course, status, deadline, "", "查看详情");
+            string displayStatus = item.State switch
+            {
+                "overdue" => T("已截止，未提交", "Overdue · not submitted"),
+                "pending" when item.IsExpired(now) => T("已截止，未提交", "Overdue · not submitted"),
+                "pending" => T("未提交", "Not submitted"),
+                "draft" => T("草稿", "Draft"),
+                "redo" => T("待重做", "Redo required"),
+                "review" => T("待批阅", "Awaiting review"),
+                "submitted" => T("已提交", "Submitted"),
+                "completed" => T("已完成", "Completed"),
+                "graded" => T("已批阅", "Graded"),
+                _ => item.Status.Length == 0 ? T("状态待确认", "Unknown status") : item.Status
+            };
+            int index = grid.Rows.Add(item.Title, item.Course, displayStatus, deadline, "", T("查看详情", "Details"));
             var row = grid.Rows[index];
             row.Tag = item;
             row.Cells[StatusColumn].Style.ForeColor = item.Category == "pending" ? Color.FromArgb(140, 71, 15) : Accent;
@@ -1032,13 +1049,14 @@ public partial class Form1 : Form
         foreach (DataGridViewRow row in grid.Rows)
         {
             if (row.Tag is not Homework task) continue;
-            string? text = task.IsExpired(now) ? "已截止" : task.Timing;
-            if (task.Deadline is { } deadline && text != "已截止")
+            bool expired = task.IsExpired(now);
+            string? text = expired ? T("已截止", "Closed") : task.Timing;
+            if (task.Deadline is { } deadline && !expired)
             {
                 var delta = deadline - now;
-                text = delta.TotalDays >= 1 ? $"{delta.Days}天 {delta.Hours}时 {delta.Minutes}分" :
-                    delta.TotalHours >= 1 ? $"{delta.Hours} 小时 {delta.Minutes} 分" :
-                    $"{delta.Minutes} 分 {delta.Seconds} 秒";
+                text = delta.TotalDays >= 1 ? T($"{delta.Days}天 {delta.Hours}时 {delta.Minutes}分", $"{delta.Days}d {delta.Hours}h {delta.Minutes}m") :
+                    delta.TotalHours >= 1 ? T($"{delta.Hours} 小时 {delta.Minutes} 分", $"{delta.Hours}h {delta.Minutes}m") :
+                    T($"{delta.Minutes} 分 {delta.Seconds} 秒", $"{delta.Minutes}m {delta.Seconds}s");
                 row.Cells[CountdownColumn].Style.ForeColor = task.Category == "pending" && delta.TotalHours < 24
                     ? Color.FromArgb(165, 48, 33) : Muted;
             }
@@ -1068,14 +1086,11 @@ public partial class Form1 : Form
     }
 
     private sealed record Homework(string Title, string Course, string Status, string Category, string? Url,
-        DateTimeOffset? Deadline, bool Estimated, string? Timing)
+        DateTimeOffset? Deadline, bool Estimated, string? Timing, string? State, bool Closed)
     {
         internal bool IsExpired(DateTimeOffset now)
         {
-            if (Deadline is { } deadline) return deadline <= now;
-            string? timing = Timing?.Trim();
-            return timing is null or "" or "未知" or "—" ||
-                timing.Contains("已截止") || timing.Contains("已结束") || timing.Contains("已过期");
+            return Closed || State == "overdue" || Deadline is { } deadline && deadline <= now;
         }
     }
 }

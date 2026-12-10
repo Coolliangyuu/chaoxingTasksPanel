@@ -1,0 +1,7 @@
+**/bin/
+**/obj/
+work/
+dist/
+*.user
+*.pdb
+**/__pycache__/

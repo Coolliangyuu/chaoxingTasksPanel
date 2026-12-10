@@ -1,3 +1,4 @@
+using static StudyTasks.UiText;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -72,8 +73,8 @@ internal sealed class ReminderEngine
                 bool due = expired ? state.SeenBeforeDeadline && !state.ExpirySent :
                     crossed.Any(t => !state.SentMinutes.Contains(t));
                 if (!due) continue;
-                string timing = expired ? "已截止" : $"还剩{ReminderTimesDialog.FormatMinutes(Math.Max(1, (int)Math.Ceiling(remaining)))}截止";
-                bool delivered = await notify(expired ? "作业已截止" : "作业截止提醒",
+                string timing = expired ? T("已截止", "Closed") : T($"还剩{ReminderTimesDialog.FormatMinutes(Math.Max(1, (int)Math.Ceiling(remaining)))}截止", $"Due in {ReminderTimesDialog.FormatMinutes(Math.Max(1, (int)Math.Ceiling(remaining)))}");
+                bool delivered = await notify(expired ? T("作业已截止", "Assignment deadline passed") : T("作业截止提醒", "Assignment reminder"),
                     $"{item.Title}\n{item.Course} · {item.Account}\n{timing}");
                 if (delivered)
                 {

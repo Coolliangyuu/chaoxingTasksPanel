@@ -1,3 +1,4 @@
+using static StudyTasks.UiText;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -53,7 +54,7 @@ internal static class NotificationService
         => (await SendDetailed(title, message, trayNotification)).Success;
 
     internal static Task<NotificationResult> SendTest(Func<string, string, bool>? trayNotification)
-        => SendDetailed("学习通作业看板 · 测试通知", "这是一条测试通知。能看到此通知，说明通知发送正常。测试不会改变真实作业的提醒记录。", trayNotification, test: true);
+        => SendDetailed(T("学习通作业看板 · 测试通知", "Chaoxing Assignments · Test notification"), T("这是一条测试通知。能看到此通知，说明通知发送正常。测试不会改变真实作业的提醒记录。", "If you see this notification, delivery works. This test does not change assignment reminder history."), trayNotification, test: true);
 
     private static async Task<NotificationResult> SendDetailed(string title, string message,
         Func<string, string, bool>? trayNotification, bool test = false)
@@ -63,7 +64,7 @@ internal static class NotificationService
             if (!HasInstalledShortcut())
             {
                 bool accepted = trayNotification?.Invoke(title, message) ?? false;
-                return Complete(new(accepted, accepted ? "已提交托盘通知。" : "托盘尚未就绪，无法发送通知。", "Tray"));
+                return Complete(new(accepted, accepted ? T("已提交托盘通知。", "Sent to the system tray.") : T("托盘尚未就绪，无法发送通知。", "The system tray is not ready."), "Tray"));
             }
             Register();
             using var stream = typeof(NotificationService).Assembly.GetManifestResourceStream("StudyTasks.Toast.ps1")!;
@@ -90,7 +91,7 @@ internal static class NotificationService
             catch (OperationCanceledException)
             {
                 process.Kill(entireProcessTree: true);
-                return Complete(new(false, "Windows 通知发送超时，请重试。", "Windows"));
+                return Complete(new(false, T("Windows 通知发送超时，请重试。", "Windows notification timed out. Try again."), "Windows"));
             }
             string body = (await output).Trim();
             string error = (await errors).Trim();
@@ -103,13 +104,13 @@ internal static class NotificationService
                 }
                 catch (JsonException) { }
             }
-            return Complete(new(false, "Windows 通知发送失败（代码 " + process.ExitCode + "）。" +
+            return Complete(new(false, T($"Windows 通知发送失败（代码 {process.ExitCode}）。", $"Windows notification failed (code {process.ExitCode}).") +
                 (error.Length == 0 ? "" : " " + error[..Math.Min(1500, error.Length)]), "Windows"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
             or COMException or InvalidOperationException or System.Security.SecurityException)
         {
-            return Complete(new(false, "通知发送失败：" + ex.Message, "Windows"));
+            return Complete(new(false, T("通知发送失败：", "Notification failed: ") + ex.Message, "Windows"));
         }
     }
 

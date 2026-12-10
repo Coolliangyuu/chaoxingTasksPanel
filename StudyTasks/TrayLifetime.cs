@@ -1,3 +1,5 @@
+using static StudyTasks.UiText;
+
 namespace StudyTasks;
 
 // Window visibility is independent of application lifetime and background work.
@@ -21,9 +23,9 @@ internal sealed class TrayLifetime : IDisposable
     {
         this.window = window;
         this.confirmExit = confirmExit ?? (() => ExitConfirmationDialog.Ask(window));
-        menu.Items.Add("打开主窗口", null, (_, _) => ShowMainWindow());
-        menu.Items.Add("退出面板", null, (_, _) => RequestExit());
-        icon = new NotifyIcon { Icon = image, Text = "学习通作业看板", ContextMenuStrip = menu };
+        menu.Items.Add(T("打开主窗口", "Open dashboard"), null, (_, _) => ShowMainWindow());
+        menu.Items.Add(T("退出面板", "Exit"), null, (_, _) => RequestExit());
+        icon = new NotifyIcon { Icon = image, Text = T("学习通作业看板", "Chaoxing Assignments"), ContextMenuStrip = menu };
         this.presentReminder = presentReminder ?? ((title, message) => icon.ShowBalloonTip(10000, title, message, ToolTipIcon.Info));
         icon.DoubleClick += (_, _) => ShowMainWindow();
         icon.BalloonTipClicked += (_, _) => ShowMainWindow();

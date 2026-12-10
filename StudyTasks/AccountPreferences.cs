@@ -1,10 +1,11 @@
+using static StudyTasks.UiText;
 using System.Text.Json;
 
 namespace StudyTasks;
 
 internal sealed record StudyAccount(string Profile, string? FullName = null, string? MaskedPhone = null)
 {
-    internal string Name => FullName ?? (Profile == "Default" ? "默认账号" : "待识别账号");
+    internal string Name => FullName ?? (Profile == "Default" ? T("默认账号", "Default account") : T("待识别账号", "Unidentified account"));
     internal string Label => string.IsNullOrWhiteSpace(MaskedPhone) ? Name : $"{Name} · {MaskedPhone}";
 }
 

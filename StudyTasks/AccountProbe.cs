@@ -1,3 +1,4 @@
+using static StudyTasks.UiText;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using System.Runtime.InteropServices;
@@ -12,12 +13,12 @@ internal sealed record AccountReport(AccountLogin Login, bool? CanResume = null,
 {
     internal string Status => Login switch
     {
-        AccountLogin.SignedOut => "未登录",
-        AccountLogin.NeedsUser => "请切换到此账号完成登录或验证",
-        AccountLogin.Unavailable => "暂时无法检查登录",
-        _ when CanResume == false => "已登录 · 仅本次会话",
-        _ when Expires is { } expiry => $"已登录 · 保留至 {expiry.ToLocalTime():MM-dd HH:mm}",
-        _ => "已登录 · 保留期限未确认"
+        AccountLogin.SignedOut => T("未登录", "Signed out"),
+        AccountLogin.NeedsUser => T("请切换到此账号完成登录或验证", "Switch to this account to sign in or verify"),
+        AccountLogin.Unavailable => T("暂时无法检查登录", "Could not check sign-in"),
+        _ when CanResume == false => T("已登录 · 仅本次会话", "Signed in · This session only"),
+        _ when Expires is { } expiry => T($"已登录 · 保留至 {expiry.ToLocalTime():MM-dd HH:mm}", $"Signed in · Until {expiry.ToLocalTime():MM-dd HH:mm}"),
+        _ => T("已登录 · 保留期限未确认", "Signed in · Expiration unknown")
     };
 }
 

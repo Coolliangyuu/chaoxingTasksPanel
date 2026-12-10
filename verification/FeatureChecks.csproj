@@ -6,15 +6,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>StudyTasks</RootNamespace>
-    <Version>1.5.1</Version>
+    <Version>1.6.0</Version>
     <CetCompat>false</CetCompat>
     <StartupObject>StudyTasks.FeatureChecks</StartupObject>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../StudyTasks/*.cs" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3595.46" />
-    <EmbeddedResource Include="../StudyTasks/Login.js;../StudyTasks/Homework.js;../StudyTasks/AccountIdentity.js;../StudyTasks/AutoLogin.js;../StudyTasks/StudyTasks.ico;../StudyTasks/Toast.ps1" LogicalName="StudyTasks.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../StudyTasks/Login.js;../StudyTasks/Homework.js;../StudyTasks/AccountIdentity.js;../StudyTasks/AutoLogin.js;../StudyTasks/HomeworkPaste.js;../StudyTasks/StudyTasks.ico;../StudyTasks/Toast.ps1" LogicalName="StudyTasks.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../version-history.txt" LogicalName="StudyTasks.VersionHistory.txt" />
+    <EmbeddedResource Include="../version-history.en.txt" LogicalName="StudyTasks.VersionHistory.en.txt" />
     <EmbeddedResource Include="../compatibility-policy.json" LogicalName="StudyTasks.CompatibilityPolicy.json" />
   </ItemGroup>
   <Target Name="RemoveUnusedWebView2WpfReference" BeforeTargets="ResolveAssemblyReferences">

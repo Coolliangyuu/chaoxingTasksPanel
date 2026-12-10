@@ -1,3 +1,4 @@
+using static StudyTasks.UiText;
 using System.Diagnostics;
 using System.Text.Json;
 
@@ -7,7 +8,7 @@ internal sealed record UpdateResult(Version? Latest, int Source, bool FellBack =
 {
     internal string SourceName => Source == 1 ? "Gitee" : "GitHub";
     internal bool HasUpdate => Failure is null && Latest is not null && Latest > UpdateService.CurrentVersion;
-    internal string Notice => FellBack ? "GitHub 连接失败，已自动切换到 Gitee。\n" : "";
+    internal string Notice => FellBack ? T("GitHub 连接失败，已自动切换到 Gitee。\n", "GitHub was unavailable. Switched to Gitee.\n") : "";
 }
 
 internal static class UpdateService
@@ -66,14 +67,14 @@ internal static class UpdateService
         try
         {
             using var response = await Client.SendAsync(request, cancellation);
-            if (!response.IsSuccessStatusCode) return new(null, source, Failure: $"返回 HTTP {(int)response.StatusCode}");
+            if (!response.IsSuccessStatusCode) return new(null, source, Failure: T($"返回 HTTP {(int)response.StatusCode}", $"HTTP {(int)response.StatusCode}"));
             using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellation));
             return new(ReadStableVersion(payload.RootElement), source);
         }
-        catch (JsonException) { return new(null, source, Failure: "返回了无法读取的数据"); }
-        catch (HttpRequestException) { return new(null, source, Failure: "无法连接"); }
+        catch (JsonException) { return new(null, source, Failure: T("返回了无法读取的数据", "Unreadable response")); }
+        catch (HttpRequestException) { return new(null, source, Failure: T("无法连接", "Could not connect")); }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
-        { return new(null, source, Failure: "连接超时"); }
+        { return new(null, source, Failure: T("连接超时", "Connection timed out")); }
     }
 
     internal static Version? ReadStableVersion(JsonElement release)

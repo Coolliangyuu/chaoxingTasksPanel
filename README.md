@@ -4,7 +4,7 @@
 
 A Windows desktop dashboard for Chaoxing (Xuexitong) assignments. See what is due across your courses, check submission status, and open assignment details or download attachments from the dashboard.
 
-`Windows x64` · `C# / .NET 10` · `WinForms / WebView2` · `v1.5.1`
+`Windows x64` · `C# / .NET 10` · `WinForms / WebView2` · `v1.6.0`
 
 ## Screenshots
 
@@ -20,7 +20,11 @@ These previews show the application with fictional assignments and accounts, ren
 
 ### Settings
 
-![Version 1.5.1 settings with deadline reminders, test notifications and automatic update checks](screenshots/demo-settings.png)
+![Version 1.6.0 settings with the interface language selector](screenshots/demo-settings.png)
+
+### Paste assistant
+
+![Paste assistant hint in a simulated assignment](screenshots/demo-paste-hint.png)
 
 ## Features
 
@@ -28,6 +32,8 @@ These previews show the application with fictional assignments and accounts, ren
 | --- | --- |
 | Assignment dashboard | See each assignment, its course, submission status, deadline in Beijing time, and time remaining. |
 | Filtering and sorting | Filter pending or completed assignments. Click the status, deadline, or time-remaining header to toggle sorting. Overdue, unsubmitted assignments have a distinct status. Click the assignment header to restore the default order. |
+| Paste assistant | If paste is blocked in assignment details, try again in the same answer field and confirm to insert plain text at the original cursor or selection. |
+| Interface language | Choose Simplified Chinese or English in Settings and restart the app. The dashboard recognizes and sorts English assignment statuses. |
 | Automatic refresh | The dashboard synchronizes every five minutes. Select Refresh Now to sync on demand. |
 | Assignment details and downloads | Open each assignment in its own window and switch via Alt+Tab or taskbar previews. Choose where to save attachments. Details and attachment preview windows are 100 pixels wider in v1.5.0. |
 | Multiple accounts | Add, switch, or sign out of accounts independently. Account management shows each account's name and masked phone number when available. |
@@ -41,7 +47,7 @@ These previews show the application with fictional assignments and accounts, ren
 
 Requires **64-bit Windows 10 22H2 (build 19045) or newer, including Windows 11**, and the **Microsoft Edge WebView2 Runtime**. The release EXE includes the .NET runtime. Installation and startup reject unsupported Windows versions.
 
-1. Download the **MSI installer** or **portable EXE** from the [release assets](https://github.com/Coolliangyuu/chaoxingTasksPanel/releases/latest). The MSI is approximately **49.41 MB**; the portable EXE is approximately **52.25 MB**.
+1. Download the **MSI installer** or **portable EXE** from the [release assets](https://github.com/Coolliangyuu/chaoxingTasksPanel/releases/latest). The MSI is approximately **49.46 MB**; the portable EXE is approximately **52.27 MB**.
 2. Install with the MSI, or run the portable EXE directly. The first launch asks about Windows startup before checking for updates.
 3. Sign in through the official Chaoxing page inside the app. To add another account, open **账号管理** (Account Management) and select **添加账号** (Add Account).
 4. Use the filter and sortable headers to find assignments. Select **查看详情** (View Details) to open the original assignment page.

@@ -33,7 +33,7 @@ internal static class LayoutSnapshot
         var tasks = Array.CreateInstance(homework, 3);
         foreach (var (title, course, category, index) in new[] { ("实验报告", "计算机基础", "pending", 0), ("章节练习", "大学英语", "pending", 1), ("课后作业", "高等数学", "done", 2) })
             tasks.SetValue(Activator.CreateInstance(homework, title, course, category == "done" ? "已完成" : "未提交", category,
-                "https://example.test/work", DateTimeOffset.Now.AddHours(20 + index), false, ""), index);
+                "https://example.test/work", DateTimeOffset.Now.AddHours(20 + index), false, "", category == "done" ? "completed" : "pending", false), index);
         typeof(Form1).GetField("tasks", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(board, tasks);
         typeof(Form1).GetMethod("RenderRows", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(board, null);
         foreach (string name in new[] {"refresh","official","dashboard","accountManager"})

@@ -55,7 +55,7 @@ internal static class DemoScreenshots
         {
             var entry = entries[i];
             tasks.SetValue(Activator.CreateInstance(homework, entry.Title, entry.Course, entry.Status, entry.Category,
-                $"https://example.test/demo/{i}", now.AddHours(entry.Hours), entry.Estimated, ""), i);
+                $"https://example.test/demo/{i}", now.AddHours(entry.Hours), entry.Estimated, "", entry.Category == "done" ? "completed" : entry.Category, false), i);
         }
         Field("tasks").SetValue(board, tasks);
         typeof(Form1).GetMethod("RenderRows", Private)!.Invoke(board, null);

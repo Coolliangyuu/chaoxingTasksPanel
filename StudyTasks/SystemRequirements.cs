@@ -1,3 +1,4 @@
+using static StudyTasks.UiText;
 using System.Reflection;
 using System.Text.Json;
 using System.Runtime.InteropServices;
@@ -20,7 +21,7 @@ internal static class SystemRequirements
             if (Allows(new Version((int)major, (int)minor, (int)(build & 0x0fffffff)), Environment.Is64BitOperatingSystem)) return true;
         }
         catch (EntryPointNotFoundException) { }
-        MessageBox.Show(policy.message, "系统版本不受支持 · 学习通作业看板", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        MessageBox.Show(T(policy.message, "Chaoxing Assignments requires 64-bit Windows 10 22H2 (build 19045) or later."), T("系统版本不受支持 · 学习通作业看板", "Unsupported Windows version · Chaoxing Assignments"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         return false;
     }
     [DllImport("ntdll.dll", ExactSpelling = true)]

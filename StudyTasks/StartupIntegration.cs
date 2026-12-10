@@ -1,3 +1,4 @@
+using static StudyTasks.UiText;
 using Microsoft.Win32;
 using System.ComponentModel;
 
@@ -37,15 +38,15 @@ internal static class StartupIntegration
                 return;
             }
             bool enable = MessageBox.Show(owner,
-                "是否在登录 Windows 后自动启动学习通作业看板？\n\n自动启动时会收起到通知区域，运行期间可以接收作业截止提醒。以后可以在「设置」中修改。",
-                "开机启动", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                T("是否在登录 Windows 后自动启动学习通作业看板？\n\n自动启动时会收起到通知区域，运行期间可以接收作业截止提醒。以后可以在「设置」中修改。", "Start Chaoxing Assignments when you sign in to Windows?\n\nThe app opens in the system tray and can remind you of assignment deadlines while it runs. You can change this in Settings."),
+                T("开机启动", "Start with Windows"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
             SetEnabled(enable);
             preferences.StartupPromptHandled = true;
             preferences.Save();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or Win32Exception)
         {
-            MessageBox.Show(owner, "无法保存开机启动设置，请稍后在「设置」中重试。", "开机启动");
+            MessageBox.Show(owner, T("无法保存开机启动设置，请稍后在「设置」中重试。", "Could not save the startup setting. Try again in Settings."), T("开机启动", "Start with Windows"));
         }
     }
 }
